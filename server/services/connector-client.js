@@ -7,10 +7,20 @@ const MAX_RESPONSE_SNIPPET = 1200
 const IDLE_TIMEOUT_MS = 180_000
 const CONNECT_TIMEOUT_MS = 60_000
 const MAX_JOB_MS = 45 * 60_000
+// Budget for the upload + "waiting for response headers" phase. Non-streaming
+// recognisers usually only reply after processing the whole file, so this phase
+// must not reuse the 3-minute streaming idle timer.
+const RESPONSE_HEADER_TIMEOUT_MS = 10 * 60_000
+const UPLOAD_MIN_BYTES_PER_SEC = 128 * 1024
 const MAX_DISCOVERY_BYTES = 256 * 1024
 const MAX_JSON_RESPONSE_BYTES = 8 * 1024 * 1024
 const MAX_TEXT_RESPONSE_BYTES = 2 * 1024 * 1024
 const MAX_BUFFERED_STREAM_TEXT_BYTES = 2 * 1024 * 1024
+
+export function responseHeaderBudgetMs(sizeBytes) {
+  const uploadMs = Number.isFinite(sizeBytes) && sizeBytes > 0 ? Math.round((sizeBytes / UPLOAD_MIN_BYTES_PER_SEC) * 1000) : 0
+  return Math.min(MAX_JOB_MS, Math.max(RESPONSE_HEADER_TIMEOUT_MS, uploadMs + CONNECT_TIMEOUT_MS))
+}
 
 export function connectorHeaders(connector, { accept = 'application/json, text/event-stream' } = {}) {
   const headers = { Accept: accept }
@@ -28,7 +38,7 @@ function snippet(text, limit = MAX_RESPONSE_SNIPPET) {
   return text.length > limit ? `${text.slice(0, limit)}…` : text
 }
 
-async function readTextResponseLimited(response, maxBytes, { allowTruncatedJson = false } = {}) {
+async function readTextResponseLimited(response, maxBytes, { allowTruncatedJson = false, onActivity = null } = {}) {
   if (!response.body) return ''
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
@@ -37,6 +47,7 @@ async function readTextResponseLimited(response, maxBytes, { allowTruncatedJson 
   while (true) {
     const { value, done } = await reader.read()
     if (done) break
+    if (onActivity) onActivity()
     total += value.byteLength
     if (total > maxBytes) {
       if (allowTruncatedJson) {
@@ -53,8 +64,8 @@ async function readTextResponseLimited(response, maxBytes, { allowTruncatedJson 
   return text
 }
 
-async function readJsonResponseLimited(response, maxBytes) {
-  const text = await readTextResponseLimited(response, maxBytes)
+async function readJsonResponseLimited(response, maxBytes, onActivity = null) {
+  const text = await readTextResponseLimited(response, maxBytes, { onActivity })
   try {
     return JSON.parse(text)
   } catch {
@@ -362,7 +373,7 @@ async function buildUploadBody(filePath, options) {
       form.append('duration_ms', String(options.durationMs || 0))
       form.append('recording_id', options.recordingId || '')
       if (options.language) form.append('language', options.language)
-      return { body: form, duplex: undefined }
+      return { body: form, duplex: undefined, size: fileInfo.size }
     } finally {
       await handle.close()
     }
@@ -375,23 +386,28 @@ async function buildUploadBody(filePath, options) {
   form.append('duration_ms', String(options.durationMs || 0))
   form.append('recording_id', options.recordingId || '')
   if (options.language) form.append('language', options.language)
-  return { body: form, duplex: 'half' }
+  return { body: form, duplex: 'half', size: fileInfo.size }
 }
 
 export async function transcribeWithConnector(connector, filePath, options, onSegment) {
-  const { body, duplex } = await buildUploadBody(filePath, {
+  const { body, duplex, size } = await buildUploadBody(filePath, {
     ...options,
     streaming: Boolean(connector.streaming),
   })
 
   const controller = new AbortController()
   let idleTimer = null
+  let responseTimer = null
   let maxTimer = null
+
   const armIdle = () => {
     clearTimeout(idleTimer)
     idleTimer = setTimeout(() => controller.abort(new Error('连接器长时间没有响应')), IDLE_TIMEOUT_MS)
   }
-  armIdle()
+
+  // Phase 1: uploading the file and waiting for the response headers. The budget
+  // scales with the file size instead of using the fixed streaming idle timeout.
+  responseTimer = setTimeout(() => controller.abort(new Error('连接器上传或等待响应超时')), responseHeaderBudgetMs(size))
   maxTimer = setTimeout(() => controller.abort(new Error('连接器处理超时')), MAX_JOB_MS)
 
   try {
@@ -403,10 +419,14 @@ export async function transcribeWithConnector(connector, filePath, options, onSe
       signal: controller.signal,
       redirect: 'follow',
     })
+
+    // Phase 2: the response is flowing; switch to an idle timer that every chunk resets.
+    clearTimeout(responseTimer)
+    responseTimer = null
     armIdle()
 
     if (!response.ok) {
-      const text = await readTextResponseLimited(response, MAX_TEXT_RESPONSE_BYTES).catch(() => '')
+      const text = await readTextResponseLimited(response, MAX_TEXT_RESPONSE_BYTES, { onActivity: armIdle }).catch(() => '')
       throw new Error(`连接器返回 HTTP ${response.status}${text ? `：${snippet(text)}` : ''}`)
     }
 
@@ -422,7 +442,7 @@ export async function transcribeWithConnector(connector, filePath, options, onSe
 
     const jsonResponse = contentType.includes('application/json')
     if (jsonResponse) {
-      const payload = await readJsonResponseLimited(response, MAX_JSON_RESPONSE_BYTES)
+      const payload = await readJsonResponseLimited(response, MAX_JSON_RESPONSE_BYTES, armIdle)
       await handleJsonPayload(payload, state, onSegment)
     } else if (contentType.includes('text/event-stream')) {
       await consumeSse(response, state, onSegment, armIdle)
@@ -430,7 +450,7 @@ export async function transcribeWithConnector(connector, filePath, options, onSe
       await consumeLines(response, state, onSegment, armIdle)
     } else {
       // A non-streaming connector should return JSON. Be forgiving with text/plain JSON.
-      const raw = await readTextResponseLimited(response, MAX_TEXT_RESPONSE_BYTES)
+      const raw = await readTextResponseLimited(response, MAX_TEXT_RESPONSE_BYTES, { onActivity: armIdle })
       let payload
       try {
         payload = JSON.parse(raw)
@@ -454,9 +474,14 @@ export async function transcribeWithConnector(connector, filePath, options, onSe
       const reason = error?.cause?.message || error?.message
       throw new Error(reason && reason !== 'This operation was aborted' ? reason : '连接器请求超时或被中止')
     }
+    if (error instanceof TypeError && error.message === 'fetch failed') {
+      const detail = error.cause?.code || error.cause?.message
+      throw new Error(detail ? `无法连接连接器（${detail}）` : '无法连接连接器')
+    }
     throw error instanceof Error ? error : new Error(String(error))
   } finally {
     clearTimeout(idleTimer)
+    clearTimeout(responseTimer)
     clearTimeout(maxTimer)
   }
 }

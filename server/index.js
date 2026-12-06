@@ -22,7 +22,7 @@ const app = Fastify({
     level: process.env.LOG_LEVEL || 'info',
   },
   bodyLimit: 2 * 1024 * 1024,
-  trustProxy: true,
+  trustProxy: config.trustProxy,
 })
 
 await app.register(cookie)

@@ -55,7 +55,8 @@ npm start            # Fastify 同时提供 API 与 dist 静态资源
 
 - 反向代理到 `127.0.0.1:3001`；
 - 为 SSE（`/api/recordings/:id/events`）关闭响应缓冲（Nginx：`proxy_buffering off;`）；
-- 使用 HTTPS 时设置 `COOKIE_SECURE=1`。
+- 使用 HTTPS 时设置 `COOKIE_SECURE=1`；
+- 设置 `TRUST_PROXY=1`，并且确保代理会覆盖（而不是追加）`X-Forwarded-For`，否则登录限流会按代理 IP 计算；直连部署时保持 `0`。
 
 ## 配置
 
@@ -67,6 +68,7 @@ npm start            # Fastify 同时提供 API 与 dist 静态资源
 | `HOST` | `127.0.0.1` | 监听地址 |
 | `DATA_DIR` | `./data` | 数据库与录音目录 |
 | `COOKIE_SECURE` | `0` | HTTPS 部署时设为 `1` |
+| `TRUST_PROXY` | `0` | 位于反向代理之后设为 `1`，信任 `X-Forwarded-For` |
 | `SESSION_DAYS` | `30` | 登录会话有效天数 |
 
 前端开发服务器在 `vite.config.ts` 中把 `/api` 代理到 `http://127.0.0.1:3001`。

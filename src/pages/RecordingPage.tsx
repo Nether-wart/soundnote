@@ -153,9 +153,18 @@ export function RecordingPage() {
     source.addEventListener('status', event => {
       try {
         const data = JSON.parse((event as MessageEvent).data)
-        setRecording(current =>
-          current ? { ...current, status: data.status, error: data.error ?? null } : current,
-        )
+        const restarted = data.status === 'queued' || data.status === 'processing'
+        setRecording(current => {
+          if (!current) return current
+          return {
+            ...current,
+            status: data.status,
+            error: data.error ?? null,
+            // 重新转写期间的实时片段会逐句追加；旧转写仍在服务端保留，
+            // 任务失败时服务端会重新推送 segments 把旧文字还回来。
+            ...(restarted ? { segments: [], segmentCount: 0 } : {}),
+          }
+        })
       } catch {
         // Ignore malformed events.
       }

@@ -27,6 +27,9 @@ export const config = {
   port: Number(process.env.PORT || 3001),
   cookieName: 'soundnote_session',
   cookieSecure: process.env.COOKIE_SECURE === '1',
+  // Only trust X-Forwarded-For when the app really sits behind a reverse proxy.
+  // Trusting it unconditionally lets clients spoof request.ip and dodge login throttling.
+  trustProxy: process.env.TRUST_PROXY === '1',
   sessionDays: Math.max(1, Number(process.env.SESSION_DAYS || 30)),
   distDir: path.join(root, 'dist'),
   isProduction: process.env.NODE_ENV === 'production',

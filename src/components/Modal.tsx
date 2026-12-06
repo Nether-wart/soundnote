@@ -14,20 +14,32 @@ interface ModalProps {
 
 export function Modal({ title, subtitle, onClose, children, footer, size = 'medium', closeOnBackdrop = true }: ModalProps) {
   const closeRef = useRef<HTMLButtonElement>(null)
+  const dialogRef = useRef<HTMLElement>(null)
+  // Callbacks are usually inline arrows, so reading them through a ref keeps the
+  // effect below from re-running (and stealing focus) on every parent re-render.
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+  // Captured on first render, i.e. before React applies autoFocus inside the dialog.
+  const previousFocusRef = useRef<HTMLElement | null>(
+    document.activeElement instanceof HTMLElement ? document.activeElement : null,
+  )
 
   useEffect(() => {
-    const previous = document.body.style.overflow
+    const previousOverflow = document.body.style.overflow
+    const previousFocus = previousFocusRef.current
     document.body.style.overflow = 'hidden'
     const handler = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') onCloseRef.current()
     }
     window.addEventListener('keydown', handler)
-    closeRef.current?.focus()
+    // Keep the focus on an autoFocused field instead of pulling it to the close button.
+    if (!dialogRef.current?.contains(document.activeElement)) closeRef.current?.focus()
     return () => {
-      document.body.style.overflow = previous
+      document.body.style.overflow = previousOverflow
       window.removeEventListener('keydown', handler)
+      if (previousFocus && document.contains(previousFocus)) previousFocus.focus()
     }
-  }, [onClose])
+  }, [])
 
   return createPortal(
     <div
@@ -36,7 +48,7 @@ export function Modal({ title, subtitle, onClose, children, footer, size = 'medi
         if (closeOnBackdrop && event.target === event.currentTarget) onClose()
       }}
     >
-      <section className={`modal modal--${size}`} role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <section ref={dialogRef} className={`modal modal--${size}`} role="dialog" aria-modal="true" aria-labelledby="modal-title">
         <header className="modal__header">
           <div>
             <h2 id="modal-title">{title}</h2>

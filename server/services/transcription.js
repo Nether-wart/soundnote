@@ -2,7 +2,7 @@ import crypto from 'node:crypto'
 import path from 'node:path'
 import { transaction } from '../db.js'
 import { nowIso } from '../utils.js'
-import { recordingDetail, touchRecording } from './recordings.js'
+import { recordingDetail, segmentsForRecording, touchRecording } from './recordings.js'
 import { transcribeWithConnector } from './connector-client.js'
 
 export function createTranscriptionService({ db, events, config }) {
@@ -20,7 +20,11 @@ export function createTranscriptionService({ db, events, config }) {
   function failJob(job, error) {
     const message = String(error?.message || error || '转写失败').slice(0, 1500)
     db.prepare("UPDATE jobs SET status = 'failed', error = ?, finished_at = ? WHERE id = ?").run(message, nowIso(), job.id)
+    db.prepare('DELETE FROM transcript_drafts WHERE job_id = ?').run(job.id)
     touchRecording(db, job.recording_id, { status: 'failed', error: message })
+    // The previously committed transcript is still in the database; hand it back
+    // so an open page can replace the half-finished draft text.
+    events.publish(job.recording_id, 'segments', { segments: segmentsForRecording(db, job.recording_id) })
     events.publish(job.recording_id, 'status', { status: 'failed', error: message })
     events.publish(job.recording_id, 'job-error', { message })
   }
@@ -42,6 +46,26 @@ export function createTranscriptionService({ db, events, config }) {
     }
   }
 
+  function insertDraftSegment(jobId, recordingId, segment, seq) {
+    db.prepare(`
+      INSERT INTO transcript_drafts (job_id, recording_id, seq, start_ms, end_ms, text, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(jobId, recordingId, seq, segment.startMs, segment.endMs, segment.text, nowIso())
+  }
+
+  function draftCount(jobId) {
+    return Number(db.prepare('SELECT COUNT(*) AS count FROM transcript_drafts WHERE job_id = ?').get(jobId).count)
+  }
+
+  function commitDraftSegments(jobId) {
+    db.prepare(`
+      INSERT INTO transcript_segments (recording_id, seq, start_ms, end_ms, text, created_at)
+      SELECT recording_id, seq, start_ms, end_ms, text, created_at
+      FROM transcript_drafts WHERE job_id = ? ORDER BY seq ASC
+    `).run(jobId)
+    db.prepare('DELETE FROM transcript_drafts WHERE job_id = ?').run(jobId)
+  }
+
   async function runJob(job) {
     const recording = db.prepare('SELECT * FROM recordings WHERE id = ?').get(job.recording_id)
     if (!recording) {
@@ -58,7 +82,7 @@ export function createTranscriptionService({ db, events, config }) {
       return
     }
 
-    db.prepare('DELETE FROM transcript_segments WHERE recording_id = ?').run(recording.id)
+    db.prepare('DELETE FROM transcript_drafts WHERE job_id = ?').run(job.id)
     touchRecording(db, recording.id, {
       status: 'processing',
       error: null,
@@ -72,9 +96,20 @@ export function createTranscriptionService({ db, events, config }) {
     let seq = 0
 
     const onSegment = async (segment) => {
+      const currentSeq = seq++
       if (streaming) {
-        const inserted = insertSegment(recording.id, segment, seq++)
-        events.publish(recording.id, 'segment', { segment: inserted })
+        // Draft rows stay invisible to readers until the whole job succeeds.
+        insertDraftSegment(job.id, recording.id, segment, currentSeq)
+        events.publish(recording.id, 'segment', {
+          segment: {
+            // Negative ids keep live draft segments apart from committed ones.
+            id: -(currentSeq + 1),
+            seq: currentSeq,
+            startMs: segment.startMs,
+            endMs: segment.endMs,
+            text: segment.text,
+          },
+        })
       } else {
         collected.push(segment)
       }
@@ -94,9 +129,19 @@ export function createTranscriptionService({ db, events, config }) {
         onSegment,
       )
 
-      if (!streaming) {
+      if (streaming) {
+        if (!draftCount(job.id)) throw new Error('连接器没有返回任何转写内容')
+        // Replace the previous transcript only now that the job has succeeded.
+        transaction(() => {
+          db.prepare('DELETE FROM transcript_segments WHERE recording_id = ?').run(recording.id)
+          commitDraftSegments(job.id)
+        })
+      } else {
         if (!collected.length) throw new Error('连接器没有返回任何转写内容')
-        const inserted = transaction(() => collected.map((segment) => insertSegment(recording.id, segment, seq++)))
+        const inserted = transaction(() => {
+          db.prepare('DELETE FROM transcript_segments WHERE recording_id = ?').run(recording.id)
+          return collected.map((segment, index) => insertSegment(recording.id, segment, index))
+        })
         events.publish(recording.id, 'segments', { segments: inserted })
       }
 

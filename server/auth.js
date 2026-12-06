@@ -113,9 +113,30 @@ export function sessionState(db, user) {
 const loginAttempts = new Map()
 const ATTEMPT_WINDOW_MS = 15 * 60 * 1000
 const MAX_ATTEMPTS = 12
+const ATTEMPT_SWEEP_INTERVAL_MS = 5 * 60 * 1000
+const MAX_TRACKED_CLIENTS = 5000
+let lastSweepAt = 0
+
+// Drop entries whose window has expired, then cap the map so a flood of distinct
+// (possibly spoofed) addresses cannot grow it without bound.
+function sweepLoginAttempts(now) {
+  if (now - lastSweepAt < ATTEMPT_SWEEP_INTERVAL_MS) return
+  lastSweepAt = now
+  for (const [ip, entry] of loginAttempts) {
+    const times = entry.times.filter((time) => now - time < ATTEMPT_WINDOW_MS)
+    if (times.length === 0) loginAttempts.delete(ip)
+    else entry.times = times
+  }
+  while (loginAttempts.size > MAX_TRACKED_CLIENTS) {
+    const oldest = loginAttempts.keys().next().value
+    if (oldest === undefined) break
+    loginAttempts.delete(oldest)
+  }
+}
 
 export function assertLoginAllowed(ip) {
   const now = Date.now()
+  sweepLoginAttempts(now)
   const entry = loginAttempts.get(ip)
   if (!entry) return
   entry.times = entry.times.filter((time) => now - time < ATTEMPT_WINDOW_MS)
@@ -126,6 +147,7 @@ export function assertLoginAllowed(ip) {
 
 export function recordLoginFailure(ip) {
   const now = Date.now()
+  sweepLoginAttempts(now)
   const entry = loginAttempts.get(ip) || { times: [] }
   entry.times = entry.times.filter((time) => now - time < ATTEMPT_WINDOW_MS)
   entry.times.push(now)

@@ -157,18 +157,8 @@ export function listRecordings(db, ownerId, filters = {}) {
   }
 }
 
-export function recordingDetail(db, recordingId, ownerId) {
-  const row = db
-    .prepare(`
-      SELECT r.*, c.name AS connector_name, c.streaming AS connector_streaming,
-             c.max_concurrency AS connector_max_concurrency
-      FROM recordings r
-      LEFT JOIN connectors c ON c.id = r.connector_id
-      WHERE r.id = ? AND r.user_id = ?
-    `)
-    .get(recordingId, ownerId)
-  if (!row) return null
-  const segments = db
+export function segmentsForRecording(db, recordingId) {
+  return db
     .prepare(`
       SELECT id, seq, start_ms AS startMs, end_ms AS endMs, text
       FROM transcript_segments WHERE recording_id = ? ORDER BY seq ASC
@@ -181,6 +171,24 @@ export function recordingDetail(db, recordingId, ownerId) {
       endMs: Number(segment.endMs),
       text: segment.text,
     }))
+}
+
+export function recordingDetail(db, recordingId, ownerId) {
+  const row = db
+    .prepare(`
+      SELECT r.*, c.name AS connector_name, c.streaming AS connector_streaming,
+             c.max_concurrency AS connector_max_concurrency
+      FROM recordings r
+      LEFT JOIN connectors c ON c.id = r.connector_id
+      WHERE r.id = ? AND r.user_id = ?
+    `)
+    .get(recordingId, ownerId)
+  if (!row) return null
+  // While a (re-)transcription is running, the committed transcript is kept in the
+  // database as a fallback but not returned: the page shows live draft segments
+  // instead, and reads the committed text again if the job fails.
+  const inProgress = row.status === 'queued' || row.status === 'processing'
+  const segments = inProgress ? [] : segmentsForRecording(db, recordingId)
   return {
     ...baseRecording(row),
     connector: row.connector_id

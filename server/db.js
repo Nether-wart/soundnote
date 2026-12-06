@@ -86,6 +86,20 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_segments_recording ON transcript_segments(recording_id, seq);
   CREATE INDEX IF NOT EXISTS idx_segments_text ON transcript_segments(text);
 
+  -- Draft segments of a running transcription job. They only become visible
+  -- (and only replace the previous transcript) after the job succeeds.
+  CREATE TABLE IF NOT EXISTS transcript_drafts (
+    job_id TEXT NOT NULL,
+    recording_id TEXT NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,
+    seq INTEGER NOT NULL,
+    start_ms INTEGER NOT NULL,
+    end_ms INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (job_id, seq)
+  );
+  CREATE INDEX IF NOT EXISTS idx_drafts_recording ON transcript_drafts(recording_id);
+
   CREATE TABLE IF NOT EXISTS groups (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -120,6 +134,9 @@ db.exec(`
 // A previous process may have been interrupted while jobs were running.
 db.prepare("UPDATE jobs SET status = 'queued', started_at = NULL WHERE status = 'running'").run()
 db.prepare("UPDATE recordings SET status = 'queued', error = NULL WHERE status = 'processing'").run()
+// Drafts belong to an interrupted run; the committed transcript is still intact,
+// and the job will be re-queued and start from a clean draft.
+db.prepare('DELETE FROM transcript_drafts').run()
 
 export function transaction(fn) {
   db.exec('BEGIN IMMEDIATE')
