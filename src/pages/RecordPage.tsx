@@ -7,6 +7,7 @@ import {
   Mic,
   Pause,
   Play,
+  Plus,
   Radio,
   RotateCcw,
   Sparkles,
@@ -18,6 +19,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type For
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import { ReadOnlyNotice } from '../components/Text'
+import { GroupModal } from '../components/GroupModal'
 import { Spinner } from '../components/Feedback'
 import { useLibrary } from '../context/LibraryContext'
 import { useSession } from '../context/SessionContext'
@@ -100,12 +102,14 @@ export function RecordPage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
+  const [groupModal, setGroupModal] = useState(false)
 
   const recorderRef = useRef<MediaRecorder | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const chunksRef = useRef<Blob[]>([])
   const timerRef = useRef<number | null>(null)
   const startedAtRef = useRef(0)
+  const recordingStartedAtRef = useRef(0)
   const accumulatedRef = useRef(0)
   const finalDurationRef = useRef(0)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -178,6 +182,7 @@ export function RecordPage() {
       chunksRef.current = []
       accumulatedRef.current = 0
       finalDurationRef.current = 0
+      recordingStartedAtRef.current = Date.now()
       setElapsedMs(0)
       setDraft(null)
       setSelectedGroups([])
@@ -200,7 +205,7 @@ export function RecordPage() {
           stopTracks()
           return
         }
-        const recordedAt = new Date(startedAtRef.current || Date.now()).toISOString()
+        const recordedAt = new Date(recordingStartedAtRef.current || Date.now()).toISOString()
         const url = URL.createObjectURL(blob)
         setDraft({
           blob,
@@ -275,6 +280,7 @@ export function RecordPage() {
     stopTracks()
     chunksRef.current = []
     accumulatedRef.current = 0
+    recordingStartedAtRef.current = 0
     setElapsedMs(0)
     setPhase('idle')
   }
@@ -606,10 +612,12 @@ export function RecordPage() {
                   })}
                 </div>
               ) : (
-                <div className="hint-box">
-                  还没有分组。你可以在左侧边栏点击 + 新建，保存后再归档也可以。
-                </div>
+                <div className="hint-box">还没有分组。先新建一个，或保存后再归档。</div>
               )}
+              <button type="button" className="text-button group-create" onClick={() => setGroupModal(true)}>
+                <Plus size={14} />
+                新建分组
+              </button>
             </div>
           </section>
 
@@ -669,6 +677,16 @@ export function RecordPage() {
             <p className="save-panel__foot">音频将保存在服务器本地，不会上传到第三方。</p>
           </aside>
         </form>
+      )}
+
+      {groupModal && (
+        <GroupModal
+          onClose={() => setGroupModal(false)}
+          onCreated={async () => {
+            await refreshGroups()
+            setGroupModal(false)
+          }}
+        />
       )}
     </div>
   )

@@ -41,14 +41,29 @@ export function isSameMonth(date: Date, year: number, month: number): boolean {
   return date.getFullYear() === year && date.getMonth() === month
 }
 
-export function formatDateLong(value: string): string {
-  const date = typeof value === 'string' ? parseDateKey(value) : value
+function toDateKeyDate(value: string | Date): Date {
+  if (value instanceof Date) return value
+  if (typeof value !== 'string') return new Date(NaN)
+  if (isDateKey(value)) return parseDateKey(value)
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return new Date(NaN)
+  return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate())
+}
+
+function isDateKey(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value)
+}
+
+export function formatDateLong(value: string | Date): string {
+  const date = toDateKeyDate(value)
+  if (Number.isNaN(date.getTime())) return String(value ?? '')
   const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
   return `${date.getMonth() + 1}月${date.getDate()}日 · ${weekdays[date.getDay()]}`
 }
 
-export function formatDateShort(value: string): string {
-  const date = typeof value === 'string' ? parseDateKey(value) : value
+export function formatDateShort(value: string | Date): string {
+  const date = toDateKeyDate(value)
+  if (Number.isNaN(date.getTime())) return String(value ?? '')
   return `${date.getMonth() + 1}月${date.getDate()}日`
 }
 

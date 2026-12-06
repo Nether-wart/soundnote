@@ -5,6 +5,7 @@ import { Layout } from './components/Layout'
 import { Spinner } from './components/Feedback'
 import { useSession } from './context/SessionContext'
 import { ConnectorsPage } from './pages/ConnectorsPage'
+import { GroupsPage } from './pages/GroupsPage'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
@@ -61,6 +62,7 @@ export default function App() {
         <Route path="record" element={<RecordPage />} />
         <Route path="recordings/:id" element={<RecordingPage />} />
         <Route path="search" element={<SearchPage />} />
+        <Route path="groups" element={<GroupsPage />} />
         <Route path="connectors" element={<ConnectorsPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="*" element={<NotFoundPage />} />

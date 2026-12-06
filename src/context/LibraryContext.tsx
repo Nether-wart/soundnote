@@ -32,7 +32,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       const data = await api.get<{ groups: Group[] }>('/api/groups')
       setGroups(data.groups)
     } catch {
-      // Pages can surface their own errors; sidebar stays quiet.
+      // Pages can surface their own errors; navigation stays quiet.
     } finally {
       setGroupsLoading(false)
     }

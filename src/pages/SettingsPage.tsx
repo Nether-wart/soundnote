@@ -1,5 +1,4 @@
 import {
-  Check,
   Eye,
   Globe2,
   HardDrive,
@@ -29,7 +28,7 @@ const MODES: {
   short: string
   description: string
   icon: typeof LockKeyhole
-  tone: string
+  tone: 'accent' | 'success' | 'warning'
 }[] = [
   {
     id: 'private',
@@ -37,7 +36,7 @@ const MODES: {
     short: '只有登录后可读写',
     description: '默认模式。未登录访客无法查看任何录音、文字或文件。',
     icon: LockKeyhole,
-    tone: 'orange',
+    tone: 'accent',
   },
   {
     id: 'public_read',
@@ -45,7 +44,7 @@ const MODES: {
     short: '未登录可浏览',
     description: '任何访问者都能查看录音、播放音频和搜索；只有登录后才能修改。',
     icon: Eye,
-    tone: 'teal',
+    tone: 'success',
   },
   {
     id: 'public',
@@ -53,7 +52,7 @@ const MODES: {
     short: '无需登录即完全权限',
     description: '任何访问者都能上传、转写、编辑和删除。只适合完全可信的局域网或演示环境。',
     icon: Globe2,
-    tone: 'red',
+    tone: 'warning',
   },
 ]
 
@@ -138,20 +137,13 @@ export function SettingsPage() {
         <ReadOnlyNotice message="当前未登录。隐私模式等安全设置只有登录后才能修改。" />
       )}
 
-      <section className="settings-section">
-        <div className="settings-section__head">
-          <span className="settings-section__icon">
-            <ShieldCheck size={19} />
-          </span>
-          <div>
-            <h2>隐私模式</h2>
-            <p>
-              当前：<strong>{privacyLabel(session?.privacyMode || 'private')}</strong>
-            </p>
-          </div>
-        </div>
-
-        <div className="privacy-grid">
+      <section className="section-block">
+        <h2 className="section-title">
+          <ShieldCheck size={15} />
+          隐私模式
+          <span className="section-title__hint">当前：{privacyLabel(session?.privacyMode || 'private')}</span>
+        </h2>
+        <div className="setting-group">
           {MODES.map(mode => {
             const Icon = mode.icon
             const active = session?.privacyMode === mode.id
@@ -159,24 +151,21 @@ export function SettingsPage() {
               <button
                 key={mode.id}
                 type="button"
-                className={`privacy-card privacy-card--${mode.tone} ${active ? 'privacy-card--active' : ''}`}
+                className={`setting-row ${active ? 'setting-row--active' : ''}`}
                 onClick={() => requestMode(mode.id)}
                 disabled={!session?.authenticated || savingMode}
                 aria-pressed={active}
               >
-                <span className="privacy-card__top">
-                  <span className="privacy-card__icon">
-                    <Icon size={20} />
-                  </span>
-                  {active && (
-                    <span className="privacy-card__check">
-                      <Check size={14} />
-                    </span>
-                  )}
+                <span className={`setting-row__icon setting-row__icon--${mode.tone}`}>
+                  <Icon size={16} />
                 </span>
-                <strong>{mode.title}</strong>
-                <span className="privacy-card__short">{mode.short}</span>
-                <p>{mode.description}</p>
+                <span className="setting-row__body">
+                  <strong>{mode.title}</strong>
+                  <span>{mode.description}</span>
+                </span>
+                <span className="setting-row__control">
+                  <span className={`radio ${active ? 'radio--on' : ''}`} aria-hidden="true" />
+                </span>
               </button>
             )
           })}
@@ -188,124 +177,132 @@ export function SettingsPage() {
       </section>
 
       <div className="settings-columns">
-        <section className="settings-section">
-          <div className="settings-section__head">
-            <span className="settings-section__icon settings-section__icon--teal">
-              <UserRound size={19} />
-            </span>
-            <div>
-              <h2>管理员账号</h2>
-              <p>{session?.authenticated ? session.user?.username : '尚未登录'}</p>
+        <section className="section-block">
+          <h2 className="section-title">
+            <UserRound size={15} />
+            管理员账号
+          </h2>
+          <div className="setting-group">
+            <div className="panel__body">
+              {session?.authenticated ? (
+                <form className="stack" onSubmit={changePassword}>
+                  <div className="form-grid form-grid--three">
+                    <label className="field">
+                      <span>当前密码</span>
+                      <input
+                        type="password"
+                        value={passwordForm.current}
+                        onChange={event => setPasswordForm(current => ({ ...current, current: event.target.value }))}
+                        autoComplete="current-password"
+                        required
+                      />
+                    </label>
+                    <label className="field">
+                      <span>新密码</span>
+                      <input
+                        type="password"
+                        value={passwordForm.next}
+                        onChange={event => setPasswordForm(current => ({ ...current, next: event.target.value }))}
+                        autoComplete="new-password"
+                        minLength={8}
+                        required
+                      />
+                    </label>
+                    <label className="field">
+                      <span>确认新密码</span>
+                      <input
+                        type="password"
+                        value={passwordForm.confirm}
+                        onChange={event => setPasswordForm(current => ({ ...current, confirm: event.target.value }))}
+                        autoComplete="new-password"
+                        minLength={8}
+                        required
+                      />
+                    </label>
+                  </div>
+                  {passwordError && <div className="form-error">{passwordError}</div>}
+                  <div className="settings-actions">
+                    <button type="submit" className="button button--primary" disabled={passwordLoading}>
+                      {passwordLoading ? <Spinner size={16} /> : <KeyRound size={16} />}
+                      更新密码
+                    </button>
+                    <button type="button" className="button button--ghost" onClick={handleLogout}>
+                      <LogOut size={16} />
+                      退出登录
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="hint-box">
+                  你正在以访客身份浏览。
+                  <a href="/login">登录管理员账号</a>
+                </div>
+              )}
             </div>
           </div>
-
-          {session?.authenticated ? (
-            <form className="stack" onSubmit={changePassword}>
-              <div className="form-grid form-grid--three">
-                <label className="field">
-                  <span>当前密码</span>
-                  <input
-                    type="password"
-                    value={passwordForm.current}
-                    onChange={event => setPasswordForm(current => ({ ...current, current: event.target.value }))}
-                    autoComplete="current-password"
-                    required
-                  />
-                </label>
-                <label className="field">
-                  <span>新密码</span>
-                  <input
-                    type="password"
-                    value={passwordForm.next}
-                    onChange={event => setPasswordForm(current => ({ ...current, next: event.target.value }))}
-                    autoComplete="new-password"
-                    minLength={8}
-                    required
-                  />
-                </label>
-                <label className="field">
-                  <span>确认新密码</span>
-                  <input
-                    type="password"
-                    value={passwordForm.confirm}
-                    onChange={event => setPasswordForm(current => ({ ...current, confirm: event.target.value }))}
-                    autoComplete="new-password"
-                    minLength={8}
-                    required
-                  />
-                </label>
-              </div>
-              {passwordError && <div className="form-error">{passwordError}</div>}
-              <div className="settings-actions">
-                <button type="submit" className="button button--primary" disabled={passwordLoading}>
-                  {passwordLoading ? <Spinner size={16} /> : <KeyRound size={16} />}
-                  更新密码
-                </button>
-                <button type="button" className="button button--ghost" onClick={handleLogout}>
-                  <LogOut size={16} />
-                  退出登录
-                </button>
-              </div>
-            </form>
-          ) : (
-            <div className="hint-box">
-              你正在以访客身份浏览。
-              <a href="/login">登录管理员账号</a>
-            </div>
-          )}
         </section>
 
-        <section className="settings-section">
-          <div className="settings-section__head">
-            <span className="settings-section__icon settings-section__icon--blue">
-              <Server size={19} />
-            </span>
-            <div>
-              <h2>系统信息</h2>
-              <p>本实例运行在你自己的服务器上。</p>
+        <section className="section-block">
+          <h2 className="section-title">
+            <Server size={15} />
+            系统信息
+          </h2>
+          <div className="setting-group">
+            <div className="setting-row">
+              <span className="setting-row__icon">
+                <Info size={16} />
+              </span>
+              <span className="setting-row__body">
+                <strong>应用</strong>
+                <span>声笺 Soundnote</span>
+              </span>
+              <span className="setting-row__value">v{info?.version || '1.0.0'}</span>
+            </div>
+            <div className="setting-row">
+              <span className="setting-row__icon">
+                <Server size={16} />
+              </span>
+              <span className="setting-row__body">
+                <strong>Node.js</strong>
+                <span>服务端运行时</span>
+              </span>
+              <span className="setting-row__value">{info?.node || '—'}</span>
+            </div>
+            <div className="setting-row">
+              <span className="setting-row__icon setting-row__icon--success">
+                <HardDrive size={16} />
+              </span>
+              <span className="setting-row__body">
+                <strong>上传上限</strong>
+                <span>单个音频文件最大体积</span>
+              </span>
+              <span className="setting-row__value">{info?.maxUploadMb || 512} MB</span>
+            </div>
+            <div className="setting-row">
+              <span className="setting-row__icon setting-row__icon--warning">
+                <HardDrive size={16} />
+              </span>
+              <span className="setting-row__body">
+                <strong>数据库</strong>
+                <span>SQLite · 本地文件</span>
+              </span>
+              <span className="setting-row__value setting-row__value--muted">本地</span>
             </div>
           </div>
-          <dl className="system-list">
-            <div>
-              <dt>应用</dt>
-              <dd>{info?.app || '声笺 Soundnote'}</dd>
-            </div>
-            <div>
-              <dt>版本</dt>
-              <dd>{info?.version || '1.0.0'}</dd>
-            </div>
-            <div>
-              <dt>Node.js</dt>
-              <dd>{info?.node || '—'}</dd>
-            </div>
-            <div>
-              <dt>
-                <HardDrive size={14} /> 上传上限
-              </dt>
-              <dd>{info?.maxUploadMb || 512} MB</dd>
-            </div>
-            <div>
-              <dt>数据库</dt>
-              <dd>SQLite · 本地文件</dd>
-            </div>
-          </dl>
         </section>
       </div>
 
-      <section className="settings-section settings-section--about">
-        <div className="settings-section__head">
-          <span className="settings-section__icon settings-section__icon--plum">
-            <Info size={19} />
-          </span>
-          <div>
-            <h2>关于声笺</h2>
-            <p>录音、转写、分组、日历与搜索，一套单用户的声音档案。</p>
-          </div>
+      <section className="section-block">
+        <h2 className="section-title">
+          <Info size={15} />
+          关于声笺
+        </h2>
+        <div className="setting-group">
+          <p className="about-copy">
+            语音识别完全由你配置的 HTTP 连接器完成。声笺负责保存音频、调度任务、接收带时间戳的片段，并把它们变成可搜索、可回听的文字。
+            所有数据默认保存在服务器本地，不依赖第三方云服务。
+          </p>
         </div>
-        <p className="about-copy">
-          语音识别完全由你配置的 HTTP 连接器完成。声笺负责保存音频、调度任务、接收带时间戳的片段，并把它们变成可搜索、可回听的文字。
-          所有数据默认保存在服务器本地，不依赖第三方云服务。
-        </p>
       </section>
 
       {pendingMode === 'public' && (

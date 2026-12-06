@@ -1,10 +1,16 @@
-import { readFile } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
+import { open, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { Readable } from 'node:stream'
 
 const MAX_RESPONSE_SNIPPET = 1200
 const IDLE_TIMEOUT_MS = 180_000
 const CONNECT_TIMEOUT_MS = 60_000
 const MAX_JOB_MS = 45 * 60_000
+const MAX_DISCOVERY_BYTES = 256 * 1024
+const MAX_JSON_RESPONSE_BYTES = 8 * 1024 * 1024
+const MAX_TEXT_RESPONSE_BYTES = 2 * 1024 * 1024
+const MAX_BUFFERED_STREAM_TEXT_BYTES = 2 * 1024 * 1024
 
 export function connectorHeaders(connector, { accept = 'application/json, text/event-stream' } = {}) {
   const headers = { Accept: accept }
@@ -15,6 +21,45 @@ export function connectorHeaders(connector, { accept = 'application/json, text/e
     headers[connector.auth_header || 'X-API-Key'] = connector.auth_token
   }
   return headers
+}
+
+function snippet(text, limit = MAX_RESPONSE_SNIPPET) {
+  if (!text) return ''
+  return text.length > limit ? `${text.slice(0, limit)}…` : text
+}
+
+async function readTextResponseLimited(response, maxBytes, { allowTruncatedJson = false } = {}) {
+  if (!response.body) return ''
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let total = 0
+  let text = ''
+  while (true) {
+    const { value, done } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > maxBytes) {
+      if (allowTruncatedJson) {
+        text += decoder.decode(value, { stream: true })
+        await reader.cancel().catch(() => {})
+        return text
+      }
+      await reader.cancel().catch(() => {})
+      throw new Error(`连接器返回内容过大（超过 ${maxBytes} 字节）`)
+    }
+    text += decoder.decode(value, { stream: true })
+  }
+  text += decoder.decode()
+  return text
+}
+
+async function readJsonResponseLimited(response, maxBytes) {
+  const text = await readTextResponseLimited(response, maxBytes)
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new Error('连接器返回的不是有效 JSON')
+  }
 }
 
 function numberOrNull(value) {
@@ -49,9 +94,9 @@ export async function discoverConnector(connector) {
       signal: controller.signal,
       redirect: 'follow',
     })
-    const text = await response.text()
+    const text = await readTextResponseLimited(response, MAX_DISCOVERY_BYTES)
     if (!response.ok) {
-      throw new Error(`连接器返回 HTTP ${response.status}${text ? `：${text.slice(0, 300)}` : ''}`)
+      throw new Error(`连接器返回 HTTP ${response.status}${text ? `：${snippet(text, 300)}` : ''}`)
     }
     let payload
     try {
@@ -240,14 +285,18 @@ async function consumeLines(response, state, onSegment, onActivity) {
   const decoder = new TextDecoder()
   let buffer = ''
   let raw = ''
+  let rawBytes = 0
   let parsedAny = false
 
   while (true) {
     const { value, done } = await reader.read()
     if (done) break
     onActivity()
+    rawBytes += value.byteLength
     const chunk = decoder.decode(value, { stream: true })
-    raw += chunk
+    if (!parsedAny && rawBytes <= MAX_BUFFERED_STREAM_TEXT_BYTES) {
+      raw += chunk
+    }
     buffer += chunk
     const lines = buffer.split(/\r?\n/)
     buffer = lines.pop() || ''
@@ -267,8 +316,9 @@ async function consumeLines(response, state, onSegment, onActivity) {
       await handleJsonPayload(payload, state, onSegment)
     }
   }
-  buffer += decoder.decode()
-  raw += buffer
+  const tail = decoder.decode()
+  buffer += tail
+  if (!parsedAny && rawBytes <= MAX_BUFFERED_STREAM_TEXT_BYTES) raw += tail
   if (buffer.trim()) {
     let payload
     try {
@@ -282,6 +332,9 @@ async function consumeLines(response, state, onSegment, onActivity) {
     }
   }
   if (!parsedAny && !state.segments.length) {
+    if (rawBytes > MAX_BUFFERED_STREAM_TEXT_BYTES) {
+      throw new Error('连接器返回内容过大，无法作为 JSON 解析')
+    }
     try {
       const payload = JSON.parse(raw)
       await handleJsonPayload(payload, state, onSegment)
@@ -291,15 +344,45 @@ async function consumeLines(response, state, onSegment, onActivity) {
   }
 }
 
-export async function transcribeWithConnector(connector, filePath, options, onSegment) {
-  const file = await readFile(filePath)
-  const form = new FormData()
+async function buildUploadBody(filePath, options) {
+  const fileInfo = await stat(filePath)
   const filename = options.filename || path.basename(filePath)
-  form.append('file', new Blob([file], { type: options.mimeType || 'application/octet-stream' }), filename)
-  form.append('stream', String(Boolean(connector.streaming)))
+  const mimeType = options.mimeType || 'application/octet-stream'
+  const canStream = typeof Readable.toWeb === 'function'
+
+  if (!canStream) {
+    // Fallback for runtimes without stream-to-web conversion.
+    const handle = await open(filePath, 'r')
+    try {
+      const buffer = Buffer.allocUnsafe(fileInfo.size)
+      await handle.read(buffer, 0, fileInfo.size, 0)
+      const form = new FormData()
+      form.append('file', new Blob([buffer], { type: mimeType }), filename)
+      form.append('stream', String(Boolean(options.streaming)))
+      form.append('duration_ms', String(options.durationMs || 0))
+      form.append('recording_id', options.recordingId || '')
+      if (options.language) form.append('language', options.language)
+      return { body: form, duplex: undefined }
+    } finally {
+      await handle.close()
+    }
+  }
+
+  const form = new FormData()
+  const fileStream = Readable.toWeb(createReadStream(filePath))
+  form.append('file', new File([fileStream], filename, { type: mimeType }))
+  form.append('stream', String(Boolean(options.streaming)))
   form.append('duration_ms', String(options.durationMs || 0))
   form.append('recording_id', options.recordingId || '')
   if (options.language) form.append('language', options.language)
+  return { body: form, duplex: 'half' }
+}
+
+export async function transcribeWithConnector(connector, filePath, options, onSegment) {
+  const { body, duplex } = await buildUploadBody(filePath, {
+    ...options,
+    streaming: Boolean(connector.streaming),
+  })
 
   const controller = new AbortController()
   let idleTimer = null
@@ -315,15 +398,16 @@ export async function transcribeWithConnector(connector, filePath, options, onSe
     const response = await fetch(connector.url, {
       method: connector.method || 'POST',
       headers: connectorHeaders(connector),
-      body: form,
+      body,
+      duplex,
       signal: controller.signal,
       redirect: 'follow',
     })
     armIdle()
 
     if (!response.ok) {
-      const text = await response.text().catch(() => '')
-      throw new Error(`连接器返回 HTTP ${response.status}${text ? `：${text.slice(0, MAX_RESPONSE_SNIPPET)}` : ''}`)
+      const text = await readTextResponseLimited(response, MAX_TEXT_RESPONSE_BYTES).catch(() => '')
+      throw new Error(`连接器返回 HTTP ${response.status}${text ? `：${snippet(text)}` : ''}`)
     }
 
     const contentType = (response.headers.get('content-type') || '').toLowerCase()
@@ -338,7 +422,7 @@ export async function transcribeWithConnector(connector, filePath, options, onSe
 
     const jsonResponse = contentType.includes('application/json')
     if (jsonResponse) {
-      const payload = await response.json()
+      const payload = await readJsonResponseLimited(response, MAX_JSON_RESPONSE_BYTES)
       await handleJsonPayload(payload, state, onSegment)
     } else if (contentType.includes('text/event-stream')) {
       await consumeSse(response, state, onSegment, armIdle)
@@ -346,7 +430,7 @@ export async function transcribeWithConnector(connector, filePath, options, onSe
       await consumeLines(response, state, onSegment, armIdle)
     } else {
       // A non-streaming connector should return JSON. Be forgiving with text/plain JSON.
-      const raw = await response.text()
+      const raw = await readTextResponseLimited(response, MAX_TEXT_RESPONSE_BYTES)
       let payload
       try {
         payload = JSON.parse(raw)

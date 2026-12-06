@@ -205,8 +205,14 @@ export function RecordingPage() {
     const audio = audioRef.current
     if (!audio || !recording) return
     const apply = () => {
-      audio.currentTime = Math.min(initialSeek, Math.max(0, (audio.duration || durationMs / 1000) - 0.1)) / 1000
-      setCurrentMs(initialSeek)
+      const durationMsValue =
+        Number.isFinite(audio.duration) && audio.duration > 0
+          ? Math.round(audio.duration * 1000)
+          : durationMs || recording.durationMs || 0
+      const maxMs = durationMsValue > 0 ? Math.max(0, durationMsValue - 100) : Math.max(0, initialSeek)
+      const targetMs = Math.min(Math.max(0, initialSeek), maxMs)
+      audio.currentTime = targetMs / 1000
+      setCurrentMs(targetMs)
       setInitialSeekApplied(true)
       setFollow(true)
     }
@@ -840,7 +846,7 @@ function EditRecordingModal({
               })}
             </div>
           ) : (
-            <div className="hint-box">还没有分组，可在左侧边栏创建。</div>
+            <div className="hint-box">还没有分组，可在首页或录制页创建。</div>
           )}
         </div>
         {error && <div className="form-error">{error}</div>}
