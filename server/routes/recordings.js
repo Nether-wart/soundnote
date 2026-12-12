@@ -282,7 +282,9 @@ export default async function recordingRoutes(app, { db, access, events, transcr
     reply.header('Cache-Control', 'private, max-age=0, must-revalidate')
     reply.header('Last-Modified', info.mtime.toUTCString())
     if (row.original_name) {
-      reply.header('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(row.original_name)}`)
+      // encodeURIComponent leaves `'` untouched, but it is not an RFC 5987 attr-char.
+      const encodedName = encodeURIComponent(row.original_name).replace(/'/g, '%27')
+      reply.header('Content-Disposition', `inline; filename*=UTF-8''${encodedName}`)
     }
 
     const range = parseByteRange(request.headers.range, info.size)

@@ -49,10 +49,28 @@ app.addHook('onRequest', async request => {
   request.privacyMode = getPrivacyMode(db)
 })
 
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "base-uri 'none'",
+  "object-src 'none'",
+  "frame-ancestors 'self'",
+  "form-action 'self'",
+  "script-src 'self'",
+  // Griffel (Fluent UI) injects <style> elements at runtime, so inline styles
+  // must stay allowed; scripts do not need it.
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+].join('; ')
+
 app.addHook('onSend', async (request, reply, payload) => {
   reply.header('X-Content-Type-Options', 'nosniff')
   reply.header('Referrer-Policy', 'same-origin')
   reply.header('X-Frame-Options', 'SAMEORIGIN')
+  reply.header('Content-Security-Policy', CONTENT_SECURITY_POLICY)
+  reply.header('Permissions-Policy', 'microphone=(self), camera=(), geolocation=()')
   if (request.url.startsWith('/api/') && !reply.getHeader('Cache-Control')) {
     reply.header('Cache-Control', 'no-store')
   }
@@ -91,7 +109,7 @@ app.get('/api/health', async () => ({
   version: '1.0.0',
 }))
 
-await app.register(authRoutes, { db })
+await app.register(authRoutes, { db, access })
 await app.register(recordingRoutes, { db, access, events, transcription, config })
 await app.register(groupRoutes, { db, access })
 await app.register(connectorRoutes, { db, access })

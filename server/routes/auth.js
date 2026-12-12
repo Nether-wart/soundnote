@@ -18,7 +18,7 @@ import {
 } from '../auth.js'
 import { HttpError, nowIso } from '../utils.js'
 
-export default async function authRoutes(app, { db }) {
+export default async function authRoutes(app, { db, access }) {
   app.get('/api/auth/me', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')
     return sessionState(db, request.authUser)
@@ -80,7 +80,7 @@ export default async function authRoutes(app, { db }) {
     return { ok: true }
   })
 
-  app.patch('/api/auth/password', { preHandler: request => app.access.authOnly(request) }, async (request, reply) => {
+  app.patch('/api/auth/password', { preHandler: access.authOnly }, async (request, reply) => {
     const currentPassword = typeof request.body?.currentPassword === 'string' ? request.body.currentPassword : ''
     const newPassword = validatePassword(request.body?.newPassword)
     const row = db
