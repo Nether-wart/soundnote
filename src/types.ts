@@ -129,6 +129,8 @@ export interface SearchHit {
 export interface SearchResponse {
   query: string
   total: number
+  /** True when more recordings matched than were returned. */
+  limited?: boolean
   results: SearchHit[]
 }
 

@@ -1,7 +1,29 @@
-import { AlertTriangle } from 'lucide-react'
+import { Button, makeStyles, tokens } from '@fluentui/react-components'
+import { WarningRegular } from '@fluentui/react-icons'
 import { useState } from 'react'
 import { Modal } from './Modal'
-import { Spinner } from './Feedback'
+import { Spinner } from './ui'
+
+const useStyles = makeStyles({
+  copy: {
+    margin: 0,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase400,
+    color: tokens.colorNeutralForeground2,
+  },
+  dangerButton: {
+    backgroundColor: tokens.colorStatusDangerBackground3,
+    color: tokens.colorNeutralForegroundOnBrand,
+    ':hover': {
+      backgroundColor: tokens.colorStatusDangerBackground3Hover,
+      color: tokens.colorNeutralForegroundOnBrand,
+    },
+    ':hover:active': {
+      backgroundColor: tokens.colorStatusDangerBackground3Pressed,
+      color: tokens.colorNeutralForegroundOnBrand,
+    },
+  },
+})
 
 interface ConfirmModalProps {
   title: string
@@ -22,6 +44,7 @@ export function ConfirmModal({
   onConfirm,
   onClose,
 }: ConfirmModalProps) {
+  const styles = useStyles()
   const [loading, setLoading] = useState(false)
 
   const handleConfirm = async () => {
@@ -41,22 +64,22 @@ export function ConfirmModal({
       closeOnBackdrop={!loading}
       footer={
         <>
-          <button type="button" className="button button--ghost" onClick={onClose} disabled={loading}>
+          <Button appearance="secondary" onClick={onClose} disabled={loading}>
             {cancelLabel}
-          </button>
-          <button
-            type="button"
-            className={`button ${danger ? 'button--danger' : 'button--primary'}`}
-            onClick={handleConfirm}
+          </Button>
+          <Button
+            appearance="primary"
+            className={danger ? styles.dangerButton : undefined}
+            icon={loading ? <Spinner size={16} /> : danger ? <WarningRegular /> : undefined}
+            onClick={() => void handleConfirm()}
             disabled={loading}
           >
-            {loading ? <Spinner size={16} /> : danger ? <AlertTriangle size={16} /> : null}
             {confirmLabel}
-          </button>
+          </Button>
         </>
       }
     >
-      <p className="confirm-copy">{message}</p>
+      <p className={styles.copy}>{message}</p>
     </Modal>
   )
 }

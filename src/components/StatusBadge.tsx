@@ -1,23 +1,59 @@
-import { AlertCircle, CheckCircle2, CircleDashed, Clock3 } from 'lucide-react'
+import { Badge, makeStyles, tokens } from '@fluentui/react-components'
+import {
+  CheckmarkCircleRegular,
+  CircleRegular,
+  ClockRegular,
+  ErrorCircleRegular,
+} from '@fluentui/react-icons'
 import type { RecordingStatus } from '../types'
 import { statusLabel } from '../lib/format'
-import { Spinner } from './Feedback'
+import { Spinner } from './ui'
 
-export function StatusBadge({ status, compact = false }: { status: RecordingStatus; compact?: boolean }) {
+const useStyles = makeStyles({
+  idle: {
+    color: tokens.colorNeutralForeground3,
+  },
+})
+
+const META: Record<RecordingStatus, { color: 'subtle' | 'informative' | 'brand' | 'success' | 'danger' }> = {
+  untranscribed: { color: 'subtle' },
+  queued: { color: 'informative' },
+  processing: { color: 'brand' },
+  completed: { color: 'success' },
+  failed: { color: 'danger' },
+}
+
+export function StatusBadge({
+  status,
+  compact = false,
+}: {
+  status: RecordingStatus
+  compact?: boolean
+}) {
+  const styles = useStyles()
+  const meta = META[status] || META.untranscribed
+  const icon =
+    status === 'processing' || status === 'queued' ? (
+      <Spinner size={12} />
+    ) : status === 'completed' ? (
+      <CheckmarkCircleRegular />
+    ) : status === 'failed' ? (
+      <ErrorCircleRegular />
+    ) : status === 'untranscribed' ? (
+      <CircleRegular />
+    ) : (
+      <ClockRegular />
+    )
+
   return (
-    <span className={`status-badge status-badge--${status} ${compact ? 'status-badge--compact' : ''}`}>
-      {status === 'processing' || status === 'queued' ? (
-        <Spinner size={12} />
-      ) : status === 'completed' ? (
-        <CheckCircle2 size={12} />
-      ) : status === 'failed' ? (
-        <AlertCircle size={12} />
-      ) : status === 'untranscribed' ? (
-        <CircleDashed size={12} />
-      ) : (
-        <Clock3 size={12} />
-      )}
-      {!compact && statusLabel(status)}
-    </span>
+    <Badge
+      appearance="tint"
+      color={meta.color}
+      size="small"
+      icon={icon}
+      className={status === 'untranscribed' ? styles.idle : undefined}
+    >
+      {compact ? undefined : statusLabel(status)}
+    </Badge>
   )
 }

@@ -1,4 +1,5 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { Button, Text, makeStyles, mergeClasses, tokens } from '@fluentui/react-components'
+import { ChevronLeftRegular, ChevronRightRegular } from '@fluentui/react-icons'
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../api'
 import { useSession } from '../context/SessionContext'
@@ -14,8 +15,130 @@ import {
   weekdayLabels,
 } from '../lib/format'
 import type { CalendarDay } from '../types'
+import { Panel, PanelBody, PanelHeader } from './ui'
 
-export function Calendar({ selectedDate, onSelect }: { selectedDate: string; onSelect: (date: string) => void }) {
+const useStyles = makeStyles({
+  meta: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: '12px',
+    paddingBottom: '12px',
+    color: tokens.colorNeutralForeground3,
+    fontSize: tokens.fontSizeBase200,
+  },
+  weekdays: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+    paddingBottom: '6px',
+    color: tokens.colorNeutralForeground4,
+    fontSize: '11px',
+    fontWeight: tokens.fontWeightSemibold,
+    textAlign: 'center',
+  },
+  grid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+    rowGap: '4px',
+    columnGap: '4px',
+  },
+  day: {
+    position: 'relative',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    rowGap: '1px',
+    minHeight: '42px',
+    paddingTop: '4px',
+    paddingBottom: '4px',
+    fontSize: '13px',
+    fontFamily: tokens.fontFamilyBase,
+    color: tokens.colorNeutralForeground2,
+    backgroundColor: 'transparent',
+    border: '1px solid transparent',
+    borderRadius: tokens.borderRadiusMedium,
+    cursor: 'pointer',
+    transitionProperty: 'background-color, color, border-color',
+    transitionDuration: '0.12s',
+    ':hover': {
+      color: tokens.colorNeutralForeground1,
+      backgroundColor: tokens.colorNeutralBackground3Hover,
+    },
+  },
+  outside: {
+    color: tokens.colorNeutralForeground4,
+    opacity: '0.45',
+  },
+  today: {
+    border: `1px solid ${tokens.colorBrandStroke1}`,
+  },
+  selected: {
+    color: tokens.colorNeutralForegroundOnBrand,
+    backgroundColor: tokens.colorBrandBackground,
+    ':hover': {
+      color: tokens.colorNeutralForegroundOnBrand,
+      backgroundColor: tokens.colorBrandBackgroundHover,
+    },
+  },
+  has: {
+    fontWeight: tokens.fontWeightSemibold,
+  },
+  count: {
+    fontSize: '9px',
+    lineHeight: '10px',
+    paddingTop: '1px',
+    paddingBottom: '1px',
+    paddingLeft: '4px',
+    paddingRight: '4px',
+    color: tokens.colorBrandForeground2,
+    backgroundColor: tokens.colorBrandBackground2,
+    borderRadius: '999px',
+  },
+  countSelected: {
+    color: tokens.colorNeutralForegroundOnBrand,
+    backgroundColor: 'rgba(255, 255, 255, 0.24)',
+  },
+  legend: {
+    display: 'flex',
+    alignItems: 'center',
+    columnGap: '16px',
+    paddingTop: '14px',
+    color: tokens.colorNeutralForeground3,
+    fontSize: '11px',
+  },
+  legendItem: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    columnGap: '6px',
+  },
+  legendDot: {
+    width: '7px',
+    height: '7px',
+    borderRadius: '50%',
+    backgroundColor: tokens.colorBrandBackground,
+  },
+  legendRing: {
+    width: '8px',
+    height: '8px',
+    borderRadius: '50%',
+    border: `1px solid ${tokens.colorBrandStroke1}`,
+  },
+  loading: {
+    opacity: '0.55',
+    transitionProperty: 'opacity',
+    transitionDuration: '0.2s',
+  },
+})
+
+export function Calendar({
+  selectedDate,
+  onSelect,
+}: {
+  selectedDate: string
+  onSelect: (date: string) => void
+}) {
+  const styles = useStyles()
   const { session } = useSession()
   const initial = selectedDate ? parseDateKey(selectedDate) : new Date()
   const [viewMonth, setViewMonth] = useState(() => new Date(initial.getFullYear(), initial.getMonth(), 1))
@@ -65,95 +188,98 @@ export function Calendar({ selectedDate, onSelect }: { selectedDate: string; onS
   )
   const today = todayKey()
   const monthTotal = grid.reduce(
-    (total, date) => (isSameMonth(date, viewMonth.getFullYear(), viewMonth.getMonth()) ? total + (days[dateKey(date)] || 0) : total),
+    (total, date) =>
+      isSameMonth(date, viewMonth.getFullYear(), viewMonth.getMonth()) ? total + (days[dateKey(date)] || 0) : total,
     0,
   )
 
   return (
-    <section className={`calendar-card ${loading ? 'calendar-card--loading' : ''}`} aria-label="录音日历">
-      <div className="calendar-card__head">
-        <div>
-          <span className="eyebrow">CALENDAR</span>
-          <h3>{formatMonth(viewMonth.getFullYear(), viewMonth.getMonth())}</h3>
-        </div>
-        <div className="calendar-card__nav">
-          <button
-            className="icon-button"
-            onClick={() => setViewMonth(current => addMonths(current, -1))}
-            aria-label="上个月"
+    <Panel>
+      <PanelHeader
+        eyebrow="CALENDAR"
+        title={formatMonth(viewMonth.getFullYear(), viewMonth.getMonth())}
+        actions={
+          <>
+            <Button
+              appearance="subtle"
+              aria-label="上个月"
+              icon={<ChevronLeftRegular />}
+              onClick={() => setViewMonth(current => addMonths(current, -1))}
+            />
+            <Button
+              appearance="subtle"
+              aria-label="下个月"
+              icon={<ChevronRightRegular />}
+              onClick={() => setViewMonth(current => addMonths(current, 1))}
+            />
+          </>
+        }
+      />
+      <PanelBody>
+        <div className={styles.meta}>
+          <Text size={200}>{monthTotal > 0 ? `本月 ${monthTotal} 条录音` : '本月还没有录音'}</Text>
+          <Button
+            appearance="transparent"
+            size="small"
+            onClick={() => {
+              const now = new Date()
+              setViewMonth(new Date(now.getFullYear(), now.getMonth(), 1))
+              onSelect(today)
+            }}
           >
-            <ChevronLeft size={18} />
-          </button>
-          <button
-            className="icon-button"
-            onClick={() => setViewMonth(current => addMonths(current, 1))}
-            aria-label="下个月"
-          >
-            <ChevronRight size={18} />
-          </button>
+            回到今天
+          </Button>
         </div>
-      </div>
 
-      <div className="calendar-card__meta">
-        <span>{monthTotal > 0 ? `本月 ${monthTotal} 条录音` : '本月还没有录音'}</span>
-        <button
-          className="text-button"
-          onClick={() => {
-            const now = new Date()
-            setViewMonth(new Date(now.getFullYear(), now.getMonth(), 1))
-            onSelect(today)
-          }}
-        >
-          回到今天
-        </button>
-      </div>
+        <div className={styles.weekdays} aria-hidden="true">
+          {weekdayLabels().map(day => (
+            <span key={day}>{day}</span>
+          ))}
+        </div>
 
-      <div className="calendar-grid calendar-grid--weekdays" aria-hidden="true">
-        {weekdayLabels().map(day => (
-          <span key={day}>{day}</span>
-        ))}
-      </div>
+        <div className={mergeClasses(styles.grid, loading && styles.loading)}>
+          {grid.map(date => {
+            const key = dateKey(date)
+            const count = days[key] || 0
+            const inMonth = isSameMonth(date, viewMonth.getFullYear(), viewMonth.getMonth())
+            const isToday = key === today
+            const isSelected = key === selectedDate
+            return (
+              <button
+                key={key}
+                type="button"
+                className={mergeClasses(
+                  styles.day,
+                  !inMonth && styles.outside,
+                  isToday && styles.today,
+                  isSelected && styles.selected,
+                  count > 0 && styles.has,
+                )}
+                onClick={() => onSelect(key)}
+                aria-pressed={isSelected}
+                aria-label={`${date.getMonth() + 1}月${date.getDate()}日${count ? `，${count} 条录音` : ''}`}
+                title={count ? `${count} 条录音` : '没有录音'}
+              >
+                <span>{date.getDate()}</span>
+                {count > 0 && (
+                  <span className={mergeClasses(styles.count, isSelected && styles.countSelected)}>
+                    {count > 9 ? '9+' : count}
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </div>
 
-      <div className="calendar-grid">
-        {grid.map(date => {
-          const key = dateKey(date)
-          const count = days[key] || 0
-          const inMonth = isSameMonth(date, viewMonth.getFullYear(), viewMonth.getMonth())
-          const isToday = key === today
-          const isSelected = key === selectedDate
-          return (
-            <button
-              key={key}
-              type="button"
-              className={[
-                'calendar-day',
-                inMonth ? '' : 'calendar-day--outside',
-                isToday ? 'calendar-day--today' : '',
-                isSelected ? 'calendar-day--selected' : '',
-                count > 0 ? 'calendar-day--has-recordings' : '',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              onClick={() => onSelect(key)}
-              aria-pressed={isSelected}
-              aria-label={`${date.getMonth() + 1}月${date.getDate()}日${count ? `，${count} 条录音` : ''}`}
-              title={count ? `${count} 条录音` : '没有录音'}
-            >
-              <span>{date.getDate()}</span>
-              {count > 0 && <span className="calendar-day__count">{count > 9 ? '9+' : count}</span>}
-            </button>
-          )
-        })}
-      </div>
-
-      <div className="calendar-card__legend">
-        <span>
-          <i className="legend-dot" /> 有录音
-        </span>
-        <span>
-          <i className="legend-ring" /> 今天
-        </span>
-      </div>
-    </section>
+        <div className={styles.legend}>
+          <span className={styles.legendItem}>
+            <i className={styles.legendDot} /> 有录音
+          </span>
+          <span className={styles.legendItem}>
+            <i className={styles.legendRing} /> 今天
+          </span>
+        </div>
+      </PanelBody>
+    </Panel>
   )
 }

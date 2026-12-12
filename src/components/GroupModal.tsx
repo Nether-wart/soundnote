@@ -1,10 +1,11 @@
-import { Plus } from 'lucide-react'
+import { Button, Field, Input, makeStyles, mergeClasses, tokens } from '@fluentui/react-components'
+import { AddRegular } from '@fluentui/react-icons'
 import { useState, type FormEvent } from 'react'
 import { api } from '../api'
 import { useToast } from '../context/ToastContext'
 import type { Group } from '../types'
 import { Modal } from './Modal'
-import { Spinner } from './Feedback'
+import { Spinner } from './ui'
 
 export const GROUP_COLORS = [
   '#4c9fe8',
@@ -17,6 +18,59 @@ export const GROUP_COLORS = [
   '#d98cb3',
 ]
 
+const useStyles = makeStyles({
+  form: {
+    display: 'flex',
+    flexDirection: 'column',
+    rowGap: '18px',
+  },
+  swatches: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    columnGap: '8px',
+    rowGap: '8px',
+  },
+  swatch: {
+    width: '30px',
+    height: '30px',
+    padding: 0,
+    border: '2px solid transparent',
+    borderRadius: '50%',
+    cursor: 'pointer',
+    transitionProperty: 'transform, box-shadow',
+    transitionDuration: '0.12s',
+    ':hover': {
+      transform: 'scale(1.08)',
+    },
+    ':focus-visible': {
+      outline: `2px solid ${tokens.colorBrandStroke1}`,
+      outlineOffset: '2px',
+    },
+  },
+  swatchActive: {
+    boxShadow: `0 0 0 2px ${tokens.colorNeutralBackground3}, 0 0 0 4px ${tokens.colorNeutralForeground2}`,
+  },
+})
+
+export function ColorPicker({ value, onChange }: { value: string; onChange: (color: string) => void }) {
+  const styles = useStyles()
+  return (
+    <div className={styles.swatches}>
+      {GROUP_COLORS.map(item => (
+        <button
+          key={item}
+          type="button"
+          className={mergeClasses(styles.swatch, value === item && styles.swatchActive)}
+          style={{ backgroundColor: item }}
+          onClick={() => onChange(item)}
+          aria-label={`选择颜色 ${item}`}
+          aria-pressed={value === item}
+        />
+      ))}
+    </div>
+  )
+}
+
 export function GroupModal({
   onClose,
   onCreated,
@@ -24,6 +78,7 @@ export function GroupModal({
   onClose: () => void
   onCreated: () => Promise<void> | void
 }) {
+  const styles = useStyles()
   const [name, setName] = useState('')
   const [color, setColor] = useState(GROUP_COLORS[0])
   const [loading, setLoading] = useState(false)
@@ -51,42 +106,34 @@ export function GroupModal({
       size="small"
       footer={
         <>
-          <button type="button" className="button button--ghost" onClick={onClose} disabled={loading}>
+          <Button appearance="secondary" onClick={onClose} disabled={loading}>
             取消
-          </button>
-          <button type="submit" form="group-form" className="button button--primary" disabled={loading || !name.trim()}>
-            {loading ? <Spinner size={16} /> : <Plus size={16} />}
+          </Button>
+          <Button
+            type="submit"
+            form="group-form"
+            appearance="primary"
+            disabled={loading || !name.trim()}
+            icon={loading ? <Spinner size={16} /> : <AddRegular />}
+          >
             创建分组
-          </button>
+          </Button>
         </>
       }
     >
-      <form id="group-form" onSubmit={submit} className="stack">
-        <label className="field">
-          <span>分组名称</span>
-          <input
+      <form id="group-form" onSubmit={submit} className={styles.form}>
+        <Field label="分组名称" required>
+          <Input
             value={name}
             onChange={event => setName(event.target.value)}
             placeholder="例如：课堂、灵感、会议"
             maxLength={40}
             autoFocus
           />
-        </label>
-        <div className="field">
-          <span>标记颜色</span>
-          <div className="color-picker">
-            {GROUP_COLORS.map(item => (
-              <button
-                key={item}
-                type="button"
-                className={`color-swatch ${color === item ? 'color-swatch--active' : ''}`}
-                style={{ background: item }}
-                onClick={() => setColor(item)}
-                aria-label={`选择颜色 ${item}`}
-              />
-            ))}
-          </div>
-        </div>
+        </Field>
+        <Field label="标记颜色">
+          <ColorPicker value={color} onChange={setColor} />
+        </Field>
       </form>
     </Modal>
   )

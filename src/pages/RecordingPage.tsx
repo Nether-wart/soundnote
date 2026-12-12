@@ -1,36 +1,53 @@
 import {
-  AlertCircle,
-  ArrowLeft,
-  AudioLines,
-  Check,
-  Clock3,
-  Copy,
-  Download,
-  FileAudio,
-  Folder,
-  Gauge,
-  HardDrive,
-  Languages,
-  Pause,
-  Pencil,
-  Play,
-  Radio,
-  RotateCw,
-  SkipBack,
-  SkipForward,
-  Sparkles,
-  Trash2,
-  UserRound,
-} from 'lucide-react'
+  Badge,
+  Button,
+  Field,
+  Input,
+  Select,
+  Switch,
+  Text,
+  makeStyles,
+  mergeClasses,
+  tokens,
+} from '@fluentui/react-components'
+import {
+  ArrowDownloadRegular,
+  ArrowLeftRegular,
+  ArrowSyncRegular,
+  CheckmarkRegular,
+  ClockRegular,
+  CopyRegular,
+  DeleteRegular,
+  EditRegular,
+  FastForwardRegular,
+  FolderRegular,
+  GaugeRegular,
+  HardDriveRegular,
+  LocalLanguageRegular,
+  PauseFilled,
+  PlayFilled,
+  RewindRegular,
+  ServerRegular,
+  SoundSourceRegular,
+  SparkleRegular,
+} from '@fluentui/react-icons'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { ConfirmModal } from '../components/ConfirmModal'
-import { EmptyState, Spinner } from '../components/Feedback'
 import { Modal } from '../components/Modal'
-import { GroupChip } from '../components/RecordingCard'
 import { StatusBadge } from '../components/StatusBadge'
-import { ReadOnlyNotice } from '../components/Text'
+import {
+  EmptyState,
+  GroupChip,
+  GroupPicker,
+  HintBox,
+  Page,
+  Panel,
+  PanelBody,
+  ReadOnlyNotice,
+  Spinner,
+} from '../components/ui'
 import { useLibrary } from '../context/LibraryContext'
 import { useSession } from '../context/SessionContext'
 import { useToast } from '../context/ToastContext'
@@ -47,7 +64,495 @@ import {
 } from '../lib/format'
 import type { RecordingDetail, TranscriptSegment } from '../types'
 
+const useStyles = makeStyles({
+  backLink: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    columnGap: '6px',
+    alignSelf: 'flex-start',
+    fontSize: '12px',
+    color: tokens.colorNeutralForeground3,
+    ':hover': {
+      color: tokens.colorBrandForeground1,
+    },
+  },
+  heading: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    columnGap: '20px',
+    rowGap: '14px',
+    flexWrap: 'wrap',
+    paddingBottom: '4px',
+  },
+  headingMain: {
+    display: 'flex',
+    flexDirection: 'column',
+    rowGap: '8px',
+    minWidth: 0,
+  },
+  title: {
+    margin: 0,
+    fontSize: '28px',
+    lineHeight: '36px',
+    fontWeight: tokens.fontWeightSemibold,
+    letterSpacing: '-0.01em',
+    color: tokens.colorNeutralForeground1,
+    overflowWrap: 'anywhere',
+    '@media (max-width: 720px)': {
+      fontSize: '22px',
+      lineHeight: '28px',
+    },
+  },
+  meta: {
+    display: 'flex',
+    alignItems: 'center',
+    columnGap: '12px',
+    rowGap: '8px',
+    flexWrap: 'wrap',
+    fontSize: tokens.fontSizeBase200,
+    color: tokens.colorNeutralForeground3,
+  },
+  metaItem: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    columnGap: '5px',
+    fontVariantNumeric: 'tabular-nums',
+  },
+  headingActions: {
+    display: 'flex',
+    alignItems: 'center',
+    columnGap: '8px',
+    rowGap: '8px',
+    flexWrap: 'wrap',
+  },
+  ghostLink: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    columnGap: '6px',
+    minHeight: '32px',
+    paddingLeft: '12px',
+    paddingRight: '12px',
+    fontSize: '12px',
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorNeutralForeground1,
+    backgroundColor: tokens.colorNeutralBackground3,
+    border: `1px solid ${tokens.colorNeutralStroke1}`,
+    borderRadius: tokens.borderRadiusMedium,
+    ':hover': {
+      backgroundColor: tokens.colorNeutralBackground3Hover,
+    },
+  },
+  layout: {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1.6fr) minmax(280px, 1fr)',
+    columnGap: '20px',
+    rowGap: '20px',
+    alignItems: 'start',
+    '@media (max-width: 1080px)': {
+      gridTemplateColumns: 'minmax(0, 1fr)',
+    },
+  },
+  main: {
+    display: 'flex',
+    flexDirection: 'column',
+    rowGap: '20px',
+    minWidth: 0,
+  },
+  aside: {
+    display: 'flex',
+    flexDirection: 'column',
+    rowGap: '16px',
+    minWidth: 0,
+  },
+  player: {
+    display: 'flex',
+    flexDirection: 'column',
+    rowGap: '14px',
+    minWidth: 0,
+  },
+  wave: {
+    display: 'flex',
+    alignItems: 'center',
+    columnGap: '2px',
+    height: '76px',
+    cursor: 'pointer',
+    ...{ outlineOffset: '2px' },
+  },
+  waveBar: {
+    flex: '1 1 0',
+    minWidth: '2px',
+    maxWidth: '6px',
+    backgroundColor: tokens.colorNeutralStroke1,
+    borderRadius: '2px',
+    transitionProperty: 'background-color, opacity',
+    transitionDuration: '0.15s',
+  },
+  waveBarPlayed: {
+    backgroundColor: tokens.colorBrandBackground,
+  },
+  controls: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: '16px',
+    rowGap: '12px',
+    flexWrap: 'wrap',
+  },
+  controlsMain: {
+    display: 'flex',
+    alignItems: 'center',
+    columnGap: '8px',
+  },
+  playButton: {
+    minWidth: '46px',
+    height: '46px',
+    borderRadius: tokens.borderRadiusCircular,
+  },
+  time: {
+    marginLeft: '6px',
+    fontSize: '13px',
+    fontVariantNumeric: 'tabular-nums',
+    color: tokens.colorNeutralForeground2,
+  },
+  timeDivider: {
+    marginLeft: '4px',
+    marginRight: '4px',
+    color: tokens.colorNeutralForeground4,
+    fontStyle: 'normal',
+  },
+  controlsSide: {
+    display: 'flex',
+    alignItems: 'center',
+    columnGap: '12px',
+    rowGap: '8px',
+    flexWrap: 'wrap',
+  },
+  transcriptHead: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    columnGap: '16px',
+    rowGap: '10px',
+    flexWrap: 'wrap',
+    paddingBottom: '12px',
+  },
+  transcriptTitle: {
+    margin: '3px 0 0',
+    fontSize: '18px',
+    lineHeight: '24px',
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorNeutralForeground1,
+  },
+  transcriptMeta: {
+    margin: '4px 0 0',
+    fontSize: tokens.fontSizeBase200,
+    color: tokens.colorNeutralForeground3,
+  },
+  transcriptActions: {
+    display: 'flex',
+    alignItems: 'center',
+    columnGap: '8px',
+    rowGap: '8px',
+    flexWrap: 'wrap',
+  },
+  liveBadge: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    columnGap: '7px',
+    paddingTop: '4px',
+    paddingBottom: '4px',
+    paddingLeft: '9px',
+    paddingRight: '11px',
+    fontSize: '11px',
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorBrandForeground1,
+    backgroundColor: tokens.colorBrandBackground2,
+    borderRadius: tokens.borderRadiusCircular,
+  },
+  liveBadgeOffline: {
+    color: tokens.colorNeutralForeground3,
+    backgroundColor: tokens.colorNeutralBackground4,
+  },
+  liveDot: {
+    width: '6px',
+    height: '6px',
+    borderRadius: '50%',
+    backgroundColor: tokens.colorBrandBackground,
+    animationName: 'soundnote-pulse',
+    animationDuration: '1.4s',
+    animationIterationCount: 'infinite',
+  },
+  liveDotOffline: {
+    backgroundColor: tokens.colorNeutralForeground4,
+    animationName: 'none',
+  },
+  transcriptList: {
+    display: 'flex',
+    flexDirection: 'column',
+    rowGap: '2px',
+    maxHeight: '520px',
+    overflowY: 'auto',
+    paddingRight: '4px',
+  },
+  line: {
+    position: 'relative',
+    display: 'grid',
+    gridTemplateColumns: '64px minmax(0, 1fr) 22px',
+    alignItems: 'baseline',
+    columnGap: '10px',
+    width: '100%',
+    paddingTop: '9px',
+    paddingBottom: '9px',
+    paddingLeft: '10px',
+    paddingRight: '8px',
+    fontFamily: tokens.fontFamilyBase,
+    textAlign: 'left',
+    color: tokens.colorNeutralForeground2,
+    backgroundColor: 'transparent',
+    border: '1px solid transparent',
+    borderLeftWidth: '2px',
+    borderLeftColor: 'transparent',
+    borderRadius: tokens.borderRadiusMedium,
+    cursor: 'pointer',
+    ':hover': {
+      color: tokens.colorNeutralForeground1,
+      backgroundColor: tokens.colorSubtleBackgroundHover,
+    },
+    ':focus-visible': {
+      outline: `2px solid ${tokens.colorBrandStroke1}`,
+      outlineOffset: '-2px',
+    },
+  },
+  lineActive: {
+    color: tokens.colorNeutralForeground1,
+    backgroundColor: tokens.colorBrandBackground2,
+    borderLeftColor: tokens.colorBrandBackground,
+    ':hover': {
+      backgroundColor: tokens.colorBrandBackground2,
+    },
+  },
+  lineTime: {
+    fontSize: '11px',
+    fontWeight: tokens.fontWeightSemibold,
+    fontVariantNumeric: 'tabular-nums',
+    color: tokens.colorNeutralForeground4,
+  },
+  lineTimeActive: {
+    color: tokens.colorBrandForeground1,
+  },
+  lineText: {
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase400,
+  },
+  playing: {
+    display: 'inline-flex',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    columnGap: '2px',
+    height: '14px',
+  },
+  playingBar: {
+    width: '2px',
+    height: '100%',
+    backgroundColor: tokens.colorBrandBackground,
+    borderRadius: '2px',
+    animationName: 'soundnote-wave',
+    animationDuration: '0.8s',
+    animationIterationCount: 'infinite',
+    transformOrigin: 'bottom',
+  },
+  transcriptEmpty: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    textAlign: 'center',
+    rowGap: '10px',
+    paddingTop: '36px',
+    paddingBottom: '36px',
+  },
+  emptyTitle: {
+    margin: 0,
+    fontSize: tokens.fontSizeBase400,
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorNeutralForeground1,
+  },
+  emptyText: {
+    margin: 0,
+    maxWidth: '44ch',
+    fontSize: tokens.fontSizeBase200,
+    color: tokens.colorNeutralForeground3,
+  },
+  pulsingWave: {
+    display: 'inline-flex',
+    alignItems: 'flex-end',
+    columnGap: '3px',
+    height: '40px',
+  },
+  pulseBar: {
+    width: '3px',
+    height: '100%',
+    backgroundColor: tokens.colorBrandBackground,
+    borderRadius: '999px',
+    animationName: 'soundnote-wave',
+    animationDuration: '1.1s',
+    animationIterationCount: 'infinite',
+    transformOrigin: 'bottom',
+  },
+  sideCard: {
+    display: 'flex',
+    flexDirection: 'column',
+    rowGap: '12px',
+  },
+  sideHead: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    columnGap: '10px',
+  },
+  sideIcon: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+    width: '32px',
+    height: '32px',
+    fontSize: '16px',
+    color: tokens.colorBrandForeground1,
+    backgroundColor: tokens.colorBrandBackground2,
+    borderRadius: tokens.borderRadiusMedium,
+  },
+  sideIconTeal: {
+    color: tokens.colorPaletteGreenForeground1,
+    backgroundColor: tokens.colorPaletteGreenBackground1,
+  },
+  sideIconPlum: {
+    color: tokens.colorPalettePurpleForeground2,
+    backgroundColor: tokens.colorPalettePurpleBackground2,
+  },
+  sideTitle: {
+    margin: 0,
+    fontSize: tokens.fontSizeBase300,
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorNeutralForeground1,
+  },
+  sideText: {
+    margin: 0,
+    fontSize: '11px',
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground3,
+  },
+  caps: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    columnGap: '8px',
+    rowGap: '8px',
+  },
+  note: {
+    margin: 0,
+    fontSize: '11px',
+    color: tokens.colorNeutralForeground4,
+  },
+  metaList: {
+    display: 'flex',
+    flexDirection: 'column',
+    rowGap: '10px',
+    margin: 0,
+  },
+  metaRow: {
+    display: 'flex',
+    flexDirection: 'column',
+    rowGap: '2px',
+  },
+  metaLabel: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    columnGap: '5px',
+    margin: 0,
+    fontSize: '11px',
+    color: tokens.colorNeutralForeground4,
+  },
+  metaValue: {
+    margin: 0,
+    fontSize: '12.5px',
+    color: tokens.colorNeutralForeground2,
+    overflowWrap: 'anywhere',
+  },
+  metaGroups: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    columnGap: '6px',
+    rowGap: '6px',
+  },
+  statusCard: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    columnGap: '9px',
+    paddingTop: '10px',
+    paddingBottom: '10px',
+    paddingLeft: '12px',
+    paddingRight: '12px',
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground2,
+    backgroundColor: tokens.colorNeutralBackground1,
+    borderRadius: tokens.borderRadiusMedium,
+    border: `1px solid ${tokens.colorNeutralStroke2}`,
+  },
+  statusDot: {
+    flexShrink: 0,
+    width: '8px',
+    height: '8px',
+    marginTop: '6px',
+    borderRadius: '50%',
+    backgroundColor: tokens.colorNeutralForeground4,
+  },
+  statusDotQueued: {
+    backgroundColor: tokens.colorPaletteMarigoldForeground1,
+  },
+  statusDotProcessing: {
+    backgroundColor: tokens.colorBrandBackground,
+    animationName: 'soundnote-pulse',
+    animationDuration: '1.3s',
+    animationIterationCount: 'infinite',
+  },
+  statusDotCompleted: {
+    backgroundColor: tokens.colorPaletteGreenForeground1,
+  },
+  statusDotFailed: {
+    backgroundColor: tokens.colorStatusDangerForeground1,
+  },
+  loading: {
+    display: 'flex',
+    flexDirection: 'column',
+    rowGap: '16px',
+    paddingTop: '20px',
+  },
+  skeleton: {
+    height: '18px',
+    backgroundColor: tokens.colorNeutralStroke2,
+    borderRadius: '6px',
+    opacity: '0.6',
+  },
+  skeletonPlayer: {
+    height: '180px',
+  },
+  editForm: {
+    display: 'flex',
+    flexDirection: 'column',
+    rowGap: '16px',
+  },
+  editHint: {
+    display: 'flex',
+    alignItems: 'center',
+    columnGap: '6px',
+    margin: 0,
+    fontSize: '11px',
+    color: tokens.colorNeutralForeground4,
+  },
+})
+
 export function RecordingPage() {
+  const styles = useStyles()
   const { id } = useParams<{ id: string }>()
   const { session } = useSession()
   const { groups, connectors, refreshGroups } = useLibrary()
@@ -75,7 +580,7 @@ export function RecordingPage() {
   const [rate, setRate] = useState(1)
   const [follow, setFollow] = useState(true)
   const [initialSeekApplied, setInitialSeekApplied] = useState(false)
-  const segmentRefs = useRef(new Map<number, HTMLDivElement>())
+  const segmentRefs = useRef(new Map<number, HTMLButtonElement>())
 
   const enabledConnectors = connectors.filter(connector => connector.enabled)
 
@@ -106,9 +611,10 @@ export function RecordingPage() {
   useEffect(() => {
     if (!recording) return
     if (connectorId) return
-    const preferred = recording.connector?.id && enabledConnectors.some(item => item.id === recording.connector?.id)
-      ? recording.connector.id
-      : enabledConnectors[0]?.id
+    const preferred =
+      recording.connector?.id && enabledConnectors.some(item => item.id === recording.connector?.id)
+        ? recording.connector.id
+        : enabledConnectors[0]?.id
     if (preferred) setConnectorId(preferred)
   }, [recording, connectorId, enabledConnectors])
 
@@ -135,7 +641,12 @@ export function RecordingPage() {
           if (!current) return current
           if (current.segments.some(item => item.id === segment.id)) return current
           const segments = [...current.segments, segment].sort((a, b) => a.seq - b.seq)
-          return { ...current, segments, segmentCount: segments.length, status: current.status === 'queued' ? 'processing' : current.status }
+          return {
+            ...current,
+            segments,
+            segmentCount: segments.length,
+            status: current.status === 'queued' ? 'processing' : current.status,
+          }
         })
       } catch {
         // Ignore malformed events.
@@ -145,7 +656,9 @@ export function RecordingPage() {
       try {
         const data = JSON.parse((event as MessageEvent).data)
         const segments: TranscriptSegment[] = data.segments
-        setRecording(current => (current ? { ...current, segments, segmentCount: segments.length } : current))
+        setRecording(current =>
+          current ? { ...current, segments, segmentCount: segments.length } : current,
+        )
       } catch {
         // Ignore malformed events.
       }
@@ -194,12 +707,16 @@ export function RecordingPage() {
     return () => source.close()
   }, [id, refreshGroups])
 
+  const recordingId = recording?.id
+  const recordingStatus = recording?.status
+
   useEffect(() => {
-    if (!recording || sseConnected) return
-    if (recording.status !== 'queued' && recording.status !== 'processing') return
+    if (!recordingId) return
+    if (sseConnected) return
+    if (recordingStatus !== 'queued' && recordingStatus !== 'processing') return
     const interval = window.setInterval(() => {
       api
-        .get<RecordingDetail>(`/api/recordings/${recording.id}`)
+        .get<RecordingDetail>(`/api/recordings/${recordingId}`)
         .then(data => {
           setRecording(data)
           setDurationMs(data.durationMs)
@@ -207,7 +724,7 @@ export function RecordingPage() {
         .catch(() => {})
     }, 6000)
     return () => window.clearInterval(interval)
-  }, [recording, sseConnected])
+  }, [recordingId, recordingStatus, sseConnected])
 
   useEffect(() => {
     if (!initialSeek || initialSeekApplied) return
@@ -268,7 +785,7 @@ export function RecordingPage() {
   const skip = (deltaMs: number) => {
     const audio = audioRef.current
     if (!audio) return
-    seekTo((audio.currentTime * 1000) + deltaMs, !audio.paused)
+    seekTo(audio.currentTime * 1000 + deltaMs, !audio.paused)
   }
 
   const cycleRate = () => {
@@ -297,7 +814,9 @@ export function RecordingPage() {
     setStarting(true)
     try {
       await api.post(`/api/recordings/${recording.id}/transcribe`, { connectorId })
-      setRecording(current => (current ? { ...current, status: 'queued', error: null, segments: [], segmentCount: 0 } : current))
+      setRecording(current =>
+        current ? { ...current, status: 'queued', error: null, segments: [], segmentCount: 0 } : current,
+      )
       toast('转写任务已开始')
     } catch (err) {
       toast(err instanceof Error ? err.message : '无法开始转写', 'error')
@@ -320,29 +839,32 @@ export function RecordingPage() {
 
   if (loading) {
     return (
-      <div className="page detail-loading">
-        <div className="skeleton skeleton--title" />
-        <div className="skeleton skeleton--player" />
-        <div className="skeleton skeleton--text" />
-        <div className="skeleton skeleton--text" />
-      </div>
+      <Page>
+        <div className={styles.loading}>
+          <div className={styles.skeleton} style={{ width: '40%', height: 26 }} />
+          <div className={styles.skeleton} style={{ width: '65%' }} />
+          <div className={mergeClasses(styles.skeleton, styles.skeletonPlayer)} />
+          <div className={styles.skeleton} />
+          <div className={styles.skeleton} style={{ width: '80%' }} />
+        </div>
+      </Page>
     )
   }
 
   if (error || !recording) {
     return (
-      <div className="page">
+      <Page>
         <EmptyState
-          icon={FileAudio}
+          icon={<SoundSourceRegular />}
           title="找不到这段录音"
           description={error || '它可能已经被删除。'}
           action={
-            <Link to="/" className="button button--primary">
-              返回声音档案
+            <Link to="/">
+              <Button appearance="primary">返回声音档案</Button>
             </Link>
           }
         />
-      </div>
+      </Page>
     )
   }
 
@@ -352,46 +874,53 @@ export function RecordingPage() {
   const streaming = Boolean(selectedConnector?.streaming ?? recording.connector?.streaming)
 
   return (
-    <div className="page detail-page">
-      <Link to="/" className="back-link">
-        <ArrowLeft size={16} />
+    <Page>
+      <Link to="/" className={styles.backLink}>
+        <ArrowLeftRegular />
         声音档案
       </Link>
 
-      <header className="detail-heading">
-        <div className="detail-heading__main">
-          <span className="eyebrow">
-            <AudioLines size={14} />
+      <header className={styles.heading}>
+        <div className={styles.headingMain}>
+          <Text size={100} weight="semibold" style={{ letterSpacing: '0.16em', color: tokens.colorBrandForeground1 }}>
             RECORDING
-          </span>
-          <h1>{recording.title}</h1>
-          <div className="detail-meta">
-            <span>
-              <Clock3 size={14} />
+          </Text>
+          <h1 className={styles.title}>{recording.title}</h1>
+          <div className={styles.meta}>
+            <span className={styles.metaItem}>
+              <ClockRegular />
               {formatDateLong(recording.recordedDate)} · {formatDateTime(recording.recordedAt).split(' ').pop()}
             </span>
-            <span>{formatDuration(recording.durationMs)}</span>
+            <span className={styles.metaItem}>{formatDuration(recording.durationMs)}</span>
             <StatusBadge status={recording.status} />
             {recording.groups.map(group => (
               <GroupChip key={group.id} group={group} small />
             ))}
           </div>
         </div>
-        <div className="detail-heading__actions">
-          <a className="button button--ghost button--small" href={recording.audioUrl} download>
-            <Download size={15} />
+        <div className={styles.headingActions}>
+          <a className={styles.ghostLink} href={recording.audioUrl} download>
+            <ArrowDownloadRegular />
             下载
           </a>
           {session?.canWrite && (
             <>
-              <button className="button button--ghost button--small" onClick={() => setEditOpen(true)}>
-                <Pencil size={15} />
+              <Button
+                appearance="secondary"
+                size="small"
+                icon={<EditRegular />}
+                onClick={() => setEditOpen(true)}
+              >
                 编辑
-              </button>
-              <button className="button button--ghost button--small button--danger-text" onClick={() => setDeleteOpen(true)}>
-                <Trash2 size={15} />
+              </Button>
+              <Button
+                appearance="secondary"
+                size="small"
+                icon={<DeleteRegular />}
+                onClick={() => setDeleteOpen(true)}
+              >
                 删除
-              </button>
+              </Button>
             </>
           )}
         </div>
@@ -400,330 +929,435 @@ export function RecordingPage() {
       {!session?.canWrite && <ReadOnlyNotice />}
 
       {recording.error && (
-        <div className="alert alert--error">
-          <AlertCircle size={18} />
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: 10,
+            padding: '12px 14px',
+            color: tokens.colorStatusDangerForeground1,
+            backgroundColor: tokens.colorStatusDangerBackground1,
+            borderRadius: tokens.borderRadiusLarge,
+            border: `1px solid ${tokens.colorStatusDangerBorder1}`,
+          }}
+        >
           <div>
             <strong>转写失败</strong>
-            <p>{recording.error}</p>
+            <p style={{ margin: '2px 0 0', color: tokens.colorNeutralForeground2 }}>{recording.error}</p>
           </div>
         </div>
       )}
 
-      <div className="detail-layout">
-        <div className="detail-main">
-          <section className="player-card">
-            <audio
-              ref={audioRef}
-              src={recording.audioUrl}
-              preload="metadata"
-              onLoadedMetadata={event => {
-                const value = event.currentTarget.duration
-                if (Number.isFinite(value) && value > 0) setDurationMs(Math.round(value * 1000))
-              }}
-              onTimeUpdate={event => setCurrentMs(event.currentTarget.currentTime * 1000)}
-              onPlay={() => setPlaying(true)}
-              onPause={() => setPlaying(false)}
-              onEnded={() => {
-                setPlaying(false)
-                setCurrentMs(0)
-              }}
-            />
+      <div className={styles.layout}>
+        <div className={styles.main}>
+          <Panel>
+            <PanelBody className={styles.player}>
+              <audio
+                ref={audioRef}
+                src={recording.audioUrl}
+                preload="metadata"
+                onLoadedMetadata={event => {
+                  const value = event.currentTarget.duration
+                  if (Number.isFinite(value) && value > 0) setDurationMs(Math.round(value * 1000))
+                }}
+                onTimeUpdate={event => setCurrentMs(event.currentTarget.currentTime * 1000)}
+                onPlay={() => setPlaying(true)}
+                onPause={() => setPlaying(false)}
+                onEnded={() => {
+                  setPlaying(false)
+                  setCurrentMs(0)
+                }}
+              />
 
-            <div className="player-wave" onClick={event => {
-              const rect = event.currentTarget.getBoundingClientRect()
-              const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width))
-              seekTo(ratio * durationMs, !audioRef.current?.paused)
-            }}>
-              {Array.from({ length: 72 }, (_, index) => (
-                <i
-                  key={index}
-                  className={index / 72 <= progress / 100 ? 'player-wave__bar player-wave__bar--played' : 'player-wave__bar'}
-                  style={{ height: `${18 + Math.abs(Math.sin(index * 0.43) * 70)}%` }}
-                />
-              ))}
-            </div>
+              <div
+                className={styles.wave}
+                role="slider"
+                tabIndex={0}
+                aria-label="播放进度"
+                aria-valuemin={0}
+                aria-valuemax={Math.round(durationMs)}
+                aria-valuenow={Math.round(currentMs)}
+                onClick={event => {
+                  const rect = event.currentTarget.getBoundingClientRect()
+                  const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width))
+                  seekTo(ratio * durationMs, !audioRef.current?.paused)
+                }}
+                onKeyDown={event => {
+                  const step = event.shiftKey ? 15000 : 5000
+                  if (event.key === 'ArrowRight') {
+                    event.preventDefault()
+                    skip(step)
+                  } else if (event.key === 'ArrowLeft') {
+                    event.preventDefault()
+                    skip(-step)
+                  } else if (event.key === ' ') {
+                    event.preventDefault()
+                    void togglePlay()
+                  }
+                }}
+              >
+                {Array.from({ length: 72 }, (_, index) => (
+                  <i
+                    key={index}
+                    className={mergeClasses(
+                      styles.waveBar,
+                      index / 72 <= progress / 100 && styles.waveBarPlayed,
+                    )}
+                    style={{ height: `${18 + Math.abs(Math.sin(index * 0.43) * 70)}%` }}
+                  />
+                ))}
+              </div>
 
-            <div className="player-controls">
-              <div className="player-controls__main">
-                <button className="icon-button" onClick={() => skip(-5000)} aria-label="后退 5 秒">
-                  <SkipBack size={18} />
-                </button>
-                <button className="player-play" onClick={togglePlay} aria-label={playing ? '暂停' : '播放'}>
-                  {playing ? <Pause size={21} /> : <Play size={21} fill="currentColor" />}
-                </button>
-                <button className="icon-button" onClick={() => skip(5000)} aria-label="前进 5 秒">
-                  <SkipForward size={18} />
-                </button>
-                <span className="player-time">
-                  {formatClock(currentMs)} <i>/</i> {formatClock(durationMs)}
-                </span>
-              </div>
-              <div className="player-controls__side">
-                <button className="rate-button" onClick={cycleRate} title="播放速度">
-                  <Gauge size={15} />
-                  {rate}×
-                </button>
-                <label className="follow-toggle">
-                  <input type="checkbox" checked={follow} onChange={event => setFollow(event.target.checked)} />
-                  <span>跟随</span>
-                </label>
-              </div>
-            </div>
-          </section>
-
-          <section className="transcript-card">
-            <div className="transcript-card__head">
-              <div>
-                <span className="eyebrow">TRANSCRIPT</span>
-                <h2>转写文字</h2>
-                <p>
-                  {recording.segments.length
-                    ? `${recording.segments.length} 句 · 点击任意一句跳到录音对应时间`
-                    : '转写完成后，文字会按时间排列在这里。'}
-                </p>
-              </div>
-              <div className="transcript-card__actions">
-                {isActive && (
-                  <span className={`live-badge ${sseConnected ? '' : 'live-badge--offline'}`}>
-                    <i />
-                    {recording.status === 'queued'
-                      ? '排队中'
-                      : streaming
-                        ? '实时转写中'
-                        : '整段识别中'}
+              <div className={styles.controls}>
+                <div className={styles.controlsMain}>
+                  <Button
+                    appearance="subtle"
+                    aria-label="后退 5 秒"
+                    icon={<RewindRegular />}
+                    onClick={() => skip(-5000)}
+                  />
+                  <Button
+                    appearance="primary"
+                    className={styles.playButton}
+                    aria-label={playing ? '暂停' : '播放'}
+                    icon={playing ? <PauseFilled /> : <PlayFilled />}
+                    onClick={() => void togglePlay()}
+                  />
+                  <Button
+                    appearance="subtle"
+                    aria-label="前进 5 秒"
+                    icon={<FastForwardRegular />}
+                    onClick={() => skip(5000)}
+                  />
+                  <span className={styles.time}>
+                    {formatClock(currentMs)} <i className={styles.timeDivider}>/</i> {formatClock(durationMs)}
                   </span>
-                )}
-                {recording.segments.length > 0 && (
-                  <button className="button button--ghost button--small" onClick={copyTranscript}>
-                    <Copy size={15} />
-                    复制全文
-                  </button>
-                )}
+                </div>
+                <div className={styles.controlsSide}>
+                  <Button
+                    appearance="secondary"
+                    size="small"
+                    icon={<GaugeRegular />}
+                    onClick={cycleRate}
+                    title="播放速度"
+                  >
+                    {rate}×
+                  </Button>
+                  <Switch
+                    checked={follow}
+                    onChange={(_event, data) => setFollow(Boolean(data.checked))}
+                    label="跟随"
+                  />
+                </div>
               </div>
-            </div>
+            </PanelBody>
+          </Panel>
 
-            {recording.segments.length > 0 ? (
-              <div className="transcript-list">
-                {recording.segments.map(segment => {
-                  const active = activeSegment?.id === segment.id
-                  return (
-                    <div
-                      key={segment.id}
-                      ref={element => {
-                        if (element) segmentRefs.current.set(segment.id, element)
-                        else segmentRefs.current.delete(segment.id)
-                      }}
-                      className={`transcript-line ${active ? 'transcript-line--active' : ''}`}
+          <Panel>
+            <PanelBody>
+              <div className={styles.transcriptHead}>
+                <div>
+                  <Text size={100} weight="semibold" style={{ letterSpacing: '0.16em', color: tokens.colorBrandForeground1 }}>
+                    TRANSCRIPT
+                  </Text>
+                  <h2 className={styles.transcriptTitle}>转写文字</h2>
+                  <p className={styles.transcriptMeta}>
+                    {recording.segments.length
+                      ? `${recording.segments.length} 句 · 点击任意一句跳到录音对应时间`
+                      : '转写完成后，文字会按时间排列在这里。'}
+                  </p>
+                </div>
+                <div className={styles.transcriptActions}>
+                  {isActive && (
+                    <span
+                      className={mergeClasses(styles.liveBadge, !sseConnected && styles.liveBadgeOffline)}
                     >
+                      <i
+                        className={mergeClasses(styles.liveDot, !sseConnected && styles.liveDotOffline)}
+                      />
+                      {recording.status === 'queued'
+                        ? '排队中'
+                        : streaming
+                          ? '实时转写中'
+                          : '整段识别中'}
+                    </span>
+                  )}
+                  {recording.segments.length > 0 && (
+                    <Button
+                      appearance="secondary"
+                      size="small"
+                      icon={<CopyRegular />}
+                      onClick={() => void copyTranscript()}
+                    >
+                      复制全文
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {recording.segments.length > 0 ? (
+                <div className={styles.transcriptList}>
+                  {recording.segments.map(segment => {
+                    const active = activeSegment?.id === segment.id
+                    return (
                       <button
+                        key={segment.id}
                         type="button"
-                        className="transcript-line__time"
+                        ref={element => {
+                          if (element) segmentRefs.current.set(segment.id, element)
+                          else segmentRefs.current.delete(segment.id)
+                        }}
+                        className={mergeClasses(styles.line, active && styles.lineActive)}
                         onClick={() => seekTo(segment.startMs)}
                         title="跳转到这一句"
                       >
-                        {formatClock(segment.startMs)}
-                      </button>
-                      <button
-                        type="button"
-                        className="transcript-line__text"
-                        onClick={() => seekTo(segment.startMs)}
-                      >
-                        {segment.text}
-                      </button>
-                      {active && (
-                        <span className="transcript-line__playing" aria-label="正在播放">
-                          <i />
-                          <i />
-                          <i />
+                        <span
+                          className={mergeClasses(styles.lineTime, active && styles.lineTimeActive)}
+                        >
+                          {formatClock(segment.startMs)}
                         </span>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            ) : (
-              <div className="transcript-empty">
-                {isActive ? (
-                  <>
-                    <span className="transcript-empty__pulse">
-                      <WavesPulse />
-                    </span>
-                    <h3>{recording.status === 'queued' ? '等待连接器空闲' : '正在识别声音'}</h3>
-                    <p>
-                      {streaming
-                        ? '连接器会逐句推送结果，第一句完成后就会出现在这里。'
-                        : '连接器正在处理整个音频文件，完成后会一次性显示全部文字。'}
-                    </p>
-                  </>
-                ) : (
-                  <EmptyState
-                    icon={AudioLines}
-                    title="还没有转写文字"
-                    description="选择一个连接器开始转写，文字会自动对齐时间戳。"
-                  />
-                )}
-              </div>
-            )}
-          </section>
+                        <span className={styles.lineText}>{segment.text}</span>
+                        {active ? (
+                          <span className={styles.playing} aria-label="正在播放">
+                            <i className={styles.playingBar} style={{ animationDelay: '0ms' }} />
+                            <i className={styles.playingBar} style={{ animationDelay: '120ms' }} />
+                            <i className={styles.playingBar} style={{ animationDelay: '240ms' }} />
+                          </span>
+                        ) : (
+                          <span />
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : (
+                <div className={styles.transcriptEmpty}>
+                  {isActive ? (
+                    <>
+                      <span className={styles.pulsingWave} aria-hidden="true">
+                        {Array.from({ length: 9 }, (_, index) => (
+                          <i
+                            key={index}
+                            className={styles.pulseBar}
+                            style={{ animationDelay: `${index * 90}ms` }}
+                          />
+                        ))}
+                      </span>
+                      <h3 className={styles.emptyTitle}>
+                        {recording.status === 'queued' ? '等待连接器空闲' : '正在识别声音'}
+                      </h3>
+                      <p className={styles.emptyText}>
+                        {streaming
+                          ? '连接器会逐句推送结果，第一句完成后就会出现在这里。'
+                          : '连接器正在处理整个音频文件，完成后会一次性显示全部文字。'}
+                      </p>
+                    </>
+                  ) : (
+                    <EmptyState
+                      icon={<SoundSourceRegular />}
+                      title="还没有转写文字"
+                      description="选择一个连接器开始转写，文字会自动对齐时间戳。"
+                    />
+                  )}
+                </div>
+              )}
+            </PanelBody>
+          </Panel>
         </div>
 
-        <aside className="detail-aside">
+        <aside className={styles.aside}>
           {session?.canWrite && (
-            <section className="side-card transcribe-card">
-              <div className="side-card__head">
-                <span className="side-card__icon">
-                  <Sparkles size={17} />
-                </span>
-                <div>
-                  <h3>{recording.status === 'completed' ? '重新转写' : '开始转写'}</h3>
-                  <p>语音识别由外部 HTTP 连接器完成。</p>
+            <Panel>
+              <PanelBody className={styles.sideCard}>
+                <div className={styles.sideHead}>
+                  <span className={styles.sideIcon}>
+                    <SparkleRegular />
+                  </span>
+                  <div>
+                    <h3 className={styles.sideTitle}>
+                      {recording.status === 'completed' ? '重新转写' : '开始转写'}
+                    </h3>
+                    <p className={styles.sideText}>语音识别由外部 HTTP 连接器完成。</p>
+                  </div>
                 </div>
-              </div>
 
-              {enabledConnectors.length ? (
-                <>
-                  <label className="field">
-                    <span>连接器</span>
-                    <select
-                      value={connectorId}
-                      onChange={event => setConnectorId(event.target.value)}
-                      disabled={isActive}
+                {enabledConnectors.length ? (
+                  <>
+                    <Field label="连接器">
+                      <Select
+                        value={connectorId}
+                        onChange={event => setConnectorId(event.target.value)}
+                        disabled={isActive}
+                      >
+                        {enabledConnectors.map(connector => (
+                          <option key={connector.id} value={connector.id}>
+                            {connector.name}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                    {selectedConnector && (
+                      <div className={styles.caps}>
+                        <Badge
+                          appearance="tint"
+                          color={selectedConnector.streaming ? 'success' : 'subtle'}
+                          icon={<SoundSourceRegular />}
+                        >
+                          {selectedConnector.streaming ? '流式输出' : '整段输出'}
+                        </Badge>
+                        <Badge appearance="tint" color="informative">
+                          最大并发 {selectedConnector.maxConcurrency}
+                        </Badge>
+                        <Badge appearance="tint" color="informative">
+                          推荐 {selectedConnector.recommendedConcurrency}
+                        </Badge>
+                      </div>
+                    )}
+                    <Button
+                      appearance="primary"
+                      style={{ width: '100%' }}
+                      onClick={() => void startTranscription()}
+                      disabled={starting || isActive}
+                      icon={
+                        starting ? (
+                          <Spinner size={16} />
+                        ) : isActive ? (
+                          <ArrowSyncRegular />
+                        ) : (
+                          <SparkleRegular />
+                        )
+                      }
                     >
-                      {enabledConnectors.map(connector => (
-                        <option key={connector.id} value={connector.id}>
-                          {connector.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {selectedConnector && (
-                    <div className="connector-summary connector-summary--stack">
-                      <span className={`capability ${selectedConnector.streaming ? 'capability--live' : ''}`}>
-                        {selectedConnector.streaming ? '流式输出' : '整段输出'}
-                      </span>
-                      <span>最大并发 {selectedConnector.maxConcurrency} · 推荐 {selectedConnector.recommendedConcurrency}</span>
-                    </div>
-                  )}
-                  <button
-                    className="button button--primary button--wide"
-                    onClick={startTranscription}
-                    disabled={starting || isActive}
-                  >
-                    {starting ? <Spinner size={16} /> : <Radio size={16} />}
-                    {isActive
-                      ? recording.status === 'queued'
-                        ? '排队中…'
-                        : '正在转写…'
-                      : recording.status === 'completed'
-                        ? '重新转写'
-                        : '开始转写'}
-                  </button>
-                  {isActive && (
-                    <p className="side-card__note">
-                      {streaming ? '流式结果会实时出现。' : '非流式结果会在整段完成后出现。'}
-                    </p>
-                  )}
-                </>
-              ) : (
-                <div className="hint-box">
-                  还没有可用连接器。
-                  <Link to="/connectors">去配置连接器</Link>
-                </div>
-              )}
-            </section>
+                      {isActive
+                        ? recording.status === 'queued'
+                          ? '排队中…'
+                          : '正在转写…'
+                        : recording.status === 'completed'
+                          ? '重新转写'
+                          : '开始转写'}
+                    </Button>
+                    {isActive && (
+                      <p className={styles.note}>
+                        {streaming
+                          ? '流式结果会实时出现。'
+                          : '非流式结果会在整段完成后出现。'}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <HintBox>
+                    还没有可用连接器。
+                    <Link to="/connectors">去配置连接器</Link>
+                  </HintBox>
+                )}
+              </PanelBody>
+            </Panel>
           )}
 
-          <section className="side-card">
-            <div className="side-card__head">
-              <span className="side-card__icon side-card__icon--teal">
-                <FileAudio size={17} />
-              </span>
-              <div>
-                <h3>录音信息</h3>
-                <p>保存在服务器本地的原始文件。</p>
-              </div>
-            </div>
-            <dl className="meta-list">
-              <div>
-                <dt>
-                  <Clock3 size={14} /> 录制时间
-                </dt>
-                <dd>{formatDateTime(recording.recordedAt)}</dd>
-              </div>
-              <div>
-                <dt>
-                  <AudioLines size={14} /> 时长
-                </dt>
-                <dd>{formatDuration(recording.durationMs)}</dd>
-              </div>
-              <div>
-                <dt>
-                  <HardDrive size={14} /> 文件
-                </dt>
-                <dd>
-                  {formatBytes(recording.sizeBytes)} · {recording.originalName || recording.mimeType}
-                </dd>
-              </div>
-              <div>
-                <dt>
-                  <Languages size={14} /> 语言
-                </dt>
-                <dd>{recording.language || '自动 / 未标注'}</dd>
-              </div>
-              <div>
-                <dt>
-                  <UserRound size={14} /> 连接器
-                </dt>
-                <dd>{recording.connector?.name || '尚未使用'}</dd>
-              </div>
-              <div>
-                <dt>
-                  <Folder size={14} /> 分组
-                </dt>
-                <dd>
-                  {recording.groups.length ? (
-                    <span className="meta-groups">
-                      {recording.groups.map(group => (
-                        <GroupChip key={group.id} group={group} small />
-                      ))}
-                    </span>
-                  ) : (
-                    '未分组'
-                  )}
-                </dd>
-              </div>
-              {recording.transcribedAt && (
+          <Panel>
+            <PanelBody className={styles.sideCard}>
+              <div className={styles.sideHead}>
+                <span className={mergeClasses(styles.sideIcon, styles.sideIconTeal)}>
+                  <SoundSourceRegular />
+                </span>
                 <div>
-                  <dt>
-                    <Check size={14} /> 转写于
-                  </dt>
-                  <dd>{formatDateTime(recording.transcribedAt)}</dd>
+                  <h3 className={styles.sideTitle}>录音信息</h3>
+                  <p className={styles.sideText}>保存在服务器本地的原始文件。</p>
                 </div>
-              )}
-            </dl>
-          </section>
-
-          <section className="side-card side-card--quiet">
-            <div className="side-card__head">
-              <span className="side-card__icon side-card__icon--plum">
-                <RotateCw size={17} />
-              </span>
-              <div>
-                <h3>状态</h3>
-                <p>{statusLabel(recording.status)}</p>
               </div>
-            </div>
-            <div className={`status-line status-line--${recording.status}`}>
-              <i />
-              <span>
-                {recording.status === 'untranscribed' && '选择连接器即可生成带时间戳的文字。'}
-                {recording.status === 'queued' && '任务已进入连接器队列，将按并发限制执行。'}
-                {recording.status === 'processing' && (streaming ? '正在逐句接收识别结果。' : '正在等待整段识别结果。')}
-                {recording.status === 'completed' && '转写完成，点击文字即可回听。'}
-                {recording.status === 'failed' && (recording.error || '可以在上方重新发起转写。')}
-              </span>
-            </div>
-          </section>
+              <dl className={styles.metaList}>
+                <div className={styles.metaRow}>
+                  <dt className={styles.metaLabel}>
+                    <ClockRegular /> 录制时间
+                  </dt>
+                  <dd className={styles.metaValue}>{formatDateTime(recording.recordedAt)}</dd>
+                </div>
+                <div className={styles.metaRow}>
+                  <dt className={styles.metaLabel}>
+                    <SoundSourceRegular /> 时长
+                  </dt>
+                  <dd className={styles.metaValue}>{formatDuration(recording.durationMs)}</dd>
+                </div>
+                <div className={styles.metaRow}>
+                  <dt className={styles.metaLabel}>
+                    <HardDriveRegular /> 文件
+                  </dt>
+                  <dd className={styles.metaValue}>
+                    {formatBytes(recording.sizeBytes)} · {recording.originalName || recording.mimeType}
+                  </dd>
+                </div>
+                <div className={styles.metaRow}>
+                  <dt className={styles.metaLabel}>
+                    <LocalLanguageRegular /> 语言
+                  </dt>
+                  <dd className={styles.metaValue}>{recording.language || '自动 / 未标注'}</dd>
+                </div>
+                <div className={styles.metaRow}>
+                  <dt className={styles.metaLabel}>
+                    <ServerRegular /> 连接器
+                  </dt>
+                  <dd className={styles.metaValue}>{recording.connector?.name || '尚未使用'}</dd>
+                </div>
+                <div className={styles.metaRow}>
+                  <dt className={styles.metaLabel}>
+                    <FolderRegular /> 分组
+                  </dt>
+                  <dd className={styles.metaValue}>
+                    {recording.groups.length ? (
+                      <span className={styles.metaGroups}>
+                        {recording.groups.map(group => (
+                          <GroupChip key={group.id} group={group} small />
+                        ))}
+                      </span>
+                    ) : (
+                      '未分组'
+                    )}
+                  </dd>
+                </div>
+                {recording.transcribedAt && (
+                  <div className={styles.metaRow}>
+                    <dt className={styles.metaLabel}>
+                      <CheckmarkRegular /> 转写于
+                    </dt>
+                    <dd className={styles.metaValue}>{formatDateTime(recording.transcribedAt)}</dd>
+                  </div>
+                )}
+              </dl>
+            </PanelBody>
+          </Panel>
+
+          <Panel>
+            <PanelBody className={styles.sideCard}>
+              <div className={styles.sideHead}>
+                <span className={mergeClasses(styles.sideIcon, styles.sideIconPlum)}>
+                  <ArrowSyncRegular />
+                </span>
+                <div>
+                  <h3 className={styles.sideTitle}>状态</h3>
+                  <p className={styles.sideText}>{statusLabel(recording.status)}</p>
+                </div>
+              </div>
+              <div className={styles.statusCard}>
+                <i
+                  className={mergeClasses(
+                    styles.statusDot,
+                    recording.status === 'queued' && styles.statusDotQueued,
+                    recording.status === 'processing' && styles.statusDotProcessing,
+                    recording.status === 'completed' && styles.statusDotCompleted,
+                    recording.status === 'failed' && styles.statusDotFailed,
+                  )}
+                />
+                <span>
+                  {recording.status === 'untranscribed' && '选择连接器即可生成带时间戳的文字。'}
+                  {recording.status === 'queued' && '任务已进入连接器队列，将按并发限制执行。'}
+                  {recording.status === 'processing' &&
+                    (streaming ? '正在逐句接收识别结果。' : '正在等待整段识别结果。')}
+                  {recording.status === 'completed' && '转写完成，点击文字即可回听。'}
+                  {recording.status === 'failed' && (recording.error || '可以在上方重新发起转写。')}
+                </span>
+              </div>
+            </PanelBody>
+          </Panel>
         </aside>
       </div>
 
@@ -751,17 +1385,7 @@ export function RecordingPage() {
           onConfirm={deleteRecording}
         />
       )}
-    </div>
-  )
-}
-
-function WavesPulse() {
-  return (
-    <span className="waves-pulse" aria-hidden="true">
-      {Array.from({ length: 9 }, (_, index) => (
-        <i key={index} style={{ animationDelay: `${index * 90}ms` }} />
-      ))}
-    </span>
+    </Page>
   )
 }
 
@@ -776,6 +1400,7 @@ function EditRecordingModal({
   onClose: () => void
   onSaved: (recording: RecordingDetail) => Promise<void>
 }) {
+  const styles = useStyles()
   const [title, setTitle] = useState(recording.title)
   const [recordedAt, setRecordedAt] = useState(toDateTimeLocal(recording.recordedAt))
   const [selectedGroups, setSelectedGroups] = useState(recording.groups.map(group => group.id))
@@ -803,6 +1428,12 @@ function EditRecordingModal({
     }
   }
 
+  const toggleGroup = (groupId: string) => {
+    setSelectedGroups(current =>
+      current.includes(groupId) ? current.filter(id => id !== groupId) : [...current, groupId],
+    )
+  }
+
   return (
     <Modal
       title="编辑录音信息"
@@ -810,57 +1441,54 @@ function EditRecordingModal({
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="button button--ghost" onClick={onClose} disabled={loading}>
+          <Button appearance="secondary" onClick={onClose} disabled={loading}>
             取消
-          </button>
-          <button type="submit" form="edit-recording-form" className="button button--primary" disabled={loading || !title.trim()}>
-            {loading ? <Spinner size={16} /> : <Check size={16} />}
+          </Button>
+          <Button
+            type="submit"
+            form="edit-recording-form"
+            appearance="primary"
+            disabled={loading || !title.trim()}
+            icon={loading ? <Spinner size={16} /> : <CheckmarkRegular />}
+          >
             保存
-          </button>
+          </Button>
         </>
       }
     >
-      <form id="edit-recording-form" className="stack" onSubmit={submit}>
-        <label className="field">
-          <span>标题</span>
-          <input value={title} onChange={event => setTitle(event.target.value)} maxLength={200} required autoFocus />
-        </label>
-        <label className="field">
-          <span>录制时间</span>
-          <input type="datetime-local" value={recordedAt} onChange={event => setRecordedAt(event.target.value)} required />
-        </label>
-        <div className="field">
-          <span>分组</span>
-          {groups.length ? (
-            <div className="group-picker">
-              {groups.map(group => {
-                const active = selectedGroups.includes(group.id)
-                return (
-                  <button
-                    key={group.id}
-                    type="button"
-                    className={`group-pick ${active ? 'group-pick--active' : ''}`}
-                    style={{ borderColor: active ? group.color : undefined, color: active ? group.color : undefined }}
-                    onClick={() =>
-                      setSelectedGroups(current =>
-                        current.includes(group.id) ? current.filter(id => id !== group.id) : [...current, group.id],
-                      )
-                    }
-                  >
-                    <span style={{ background: group.color }} />
-                    {group.name}
-                    {active && <span className="group-pick__check">✓</span>}
-                  </button>
-                )
-              })}
-            </div>
-          ) : (
-            <div className="hint-box">还没有分组，可在首页或录制页创建。</div>
-          )}
-        </div>
-        {error && <div className="form-error">{error}</div>}
-        <p className="modal-hint">
-          <Gauge size={14} />
+      <form id="edit-recording-form" className={styles.editForm} onSubmit={submit}>
+        <Field label="标题" required>
+          <Input
+            value={title}
+            onChange={event => setTitle(event.target.value)}
+            maxLength={200}
+            required
+            autoFocus
+          />
+        </Field>
+        <Field label="录制时间" required>
+          <Input
+            type="datetime-local"
+            value={recordedAt}
+            onChange={event => setRecordedAt(event.target.value)}
+            required
+          />
+        </Field>
+        <Field label="分组">
+          <GroupPicker
+            groups={groups}
+            selected={selectedGroups}
+            onToggle={toggleGroup}
+            emptyText="还没有分组，可在首页或录制页创建。"
+          />
+        </Field>
+        {error && (
+          <Text style={{ color: tokens.colorStatusDangerForeground1 }} size={200}>
+            {error}
+          </Text>
+        )}
+        <p className={styles.editHint}>
+          <GaugeRegular />
           修改时间后，日历会把它归到新的日期。
         </p>
       </form>

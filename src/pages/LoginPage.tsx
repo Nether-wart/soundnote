@@ -1,14 +1,44 @@
-import { ArrowRight, Eye, EyeOff, LockKeyhole, UserRound } from 'lucide-react'
+import { Button, Field, Input, makeStyles, tokens } from '@fluentui/react-components'
+import {
+  ArrowRightRegular,
+  EyeOffRegular,
+  EyeRegular,
+  LockClosedRegular,
+  PersonRegular,
+} from '@fluentui/react-icons'
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { api } from '../api'
+import { AuthShell } from '../components/AuthShell'
+import { ErrorBar, Spinner } from '../components/ui'
 import { useSession } from '../context/SessionContext'
 import { useToast } from '../context/ToastContext'
 import type { SessionState } from '../types'
-import { AuthShell } from '../components/AuthShell'
-import { Spinner } from '../components/Feedback'
+
+const useStyles = makeStyles({
+  form: {
+    display: 'flex',
+    flexDirection: 'column',
+    rowGap: '16px',
+  },
+  submit: {
+    width: '100%',
+    marginTop: '4px',
+  },
+  footerText: {
+    margin: 0,
+  },
+  inlineLink: {
+    marginLeft: '6px',
+    color: tokens.colorBrandForeground1,
+    ':hover': {
+      textDecoration: 'underline',
+    },
+  },
+})
 
 export function LoginPage() {
+  const styles = useStyles()
   const { session, refresh } = useSession()
   const { toast } = useToast()
   const navigate = useNavigate()
@@ -45,55 +75,64 @@ export function LoginPage() {
       subtitle="登录后可以管理隐私设置、连接器与所有录音。"
       footer={
         isOpen ? (
-          <p>
-            当前实例为{ session?.privacyMode === 'public' ? '完全公开' : '公开只读' }模式。
-            <Link to="/">直接进入档案</Link>
+          <p className={styles.footerText}>
+            当前实例为{session?.privacyMode === 'public' ? '完全公开' : '公开只读'}模式。
+            <Link to="/" className={styles.inlineLink}>
+              直接进入档案
+            </Link>
           </p>
         ) : (
-          <p>单用户实例 · 只有一个账号</p>
+          <p className={styles.footerText}>单用户实例 · 只有一个账号</p>
         )
       }
     >
-      <form className="stack" onSubmit={submit}>
-        <label className="field field--icon">
-          <span>用户名</span>
-          <div className="input-with-icon">
-            <UserRound size={17} />
-            <input
-              value={username}
-              onChange={event => setUsername(event.target.value)}
-              placeholder="输入用户名"
-              autoComplete="username"
-              autoFocus
-              required
-            />
-          </div>
-        </label>
+      <form className={styles.form} onSubmit={submit}>
+        <Field label="用户名" required>
+          <Input
+            value={username}
+            onChange={event => setUsername(event.target.value)}
+            placeholder="输入用户名"
+            autoComplete="username"
+            contentBefore={<PersonRegular />}
+            autoFocus
+            required
+          />
+        </Field>
 
-        <label className="field field--icon">
-          <span>密码</span>
-          <div className="input-with-icon">
-            <LockKeyhole size={17} />
-            <input
-              type={showPassword ? 'text' : 'password'}
-              value={password}
-              onChange={event => setPassword(event.target.value)}
-              placeholder="输入密码"
-              autoComplete="current-password"
-              required
-            />
-            <button type="button" className="input-icon-button" onClick={() => setShowPassword(value => !value)} aria-label="切换密码可见性">
-              {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-            </button>
-          </div>
-        </label>
+        <Field label="密码" required>
+          <Input
+            type={showPassword ? 'text' : 'password'}
+            value={password}
+            onChange={event => setPassword(event.target.value)}
+            placeholder="输入密码"
+            autoComplete="current-password"
+            contentBefore={<LockClosedRegular />}
+            contentAfter={
+              <Button
+                type="button"
+                appearance="transparent"
+                size="small"
+                icon={showPassword ? <EyeOffRegular /> : <EyeRegular />}
+                aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                onClick={() => setShowPassword(value => !value)}
+              />
+            }
+            required
+          />
+        </Field>
 
-        {error && <div className="form-error">{error}</div>}
+        {error && <ErrorBar message={error} />}
 
-        <button type="submit" className="button button--primary button--wide" disabled={loading}>
-          {loading ? <Spinner size={17} /> : <ArrowRight size={17} />}
+        <Button
+          type="submit"
+          appearance="primary"
+          size="large"
+          className={styles.submit}
+          disabled={loading}
+          icon={loading ? <Spinner size={17} /> : <ArrowRightRegular />}
+        >
           登录
-        </button>
+        </Button>
       </form>
     </AuthShell>
   )

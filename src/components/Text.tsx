@@ -1,8 +1,22 @@
-import { Eye } from 'lucide-react'
+import { makeStyles, tokens } from '@fluentui/react-components'
 import { useMemo } from 'react'
 import { escapeRegExp } from '../lib/format'
 
+export { ReadOnlyNotice } from './ui'
+
+const useStyles = makeStyles({
+  mark: {
+    paddingLeft: '1px',
+    paddingRight: '1px',
+    color: tokens.colorBrandForeground1,
+    backgroundColor: tokens.colorBrandBackground2,
+    borderRadius: '3px',
+    fontWeight: tokens.fontWeightSemibold,
+  },
+})
+
 export function Highlight({ text, term }: { text: string; term: string }) {
+  const styles = useStyles()
   const parts = useMemo(() => {
     if (!term.trim()) return [text]
     const regex = new RegExp(`(${escapeRegExp(term.trim())})`, 'gi')
@@ -14,20 +28,13 @@ export function Highlight({ text, term }: { text: string; term: string }) {
     <>
       {parts.map((part, index) =>
         part.toLowerCase() === term.trim().toLowerCase() ? (
-          <mark key={`${part}-${index}`}>{part}</mark>
+          <mark key={`${part}-${index}`} className={styles.mark}>
+            {part}
+          </mark>
         ) : (
           <span key={`${part}-${index}`}>{part}</span>
         ),
       )}
     </>
-  )
-}
-
-export function ReadOnlyNotice({ message }: { message?: string }) {
-  return (
-    <div className="readonly-notice">
-      <Eye size={17} />
-      <span>{message || '当前为公开只读模式，登录后即可录音、转写和编辑。'}</span>
-    </div>
   )
 }

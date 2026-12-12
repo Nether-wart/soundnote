@@ -1,14 +1,34 @@
-import { ArrowRight, Eye, EyeOff, LockKeyhole, UserRound } from 'lucide-react'
+import { Button, Field, Input, makeStyles, tokens } from '@fluentui/react-components'
+import {
+  ArrowRightRegular,
+  EyeOffRegular,
+  EyeRegular,
+  LockClosedRegular,
+  PersonRegular,
+} from '@fluentui/react-icons'
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../api'
+import { AuthShell } from '../components/AuthShell'
+import { ErrorBar, Spinner } from '../components/ui'
 import { useSession } from '../context/SessionContext'
 import { useToast } from '../context/ToastContext'
 import type { SessionState } from '../types'
-import { AuthShell } from '../components/AuthShell'
-import { Spinner } from '../components/Feedback'
+
+const useStyles = makeStyles({
+  form: {
+    display: 'flex',
+    flexDirection: 'column',
+    rowGap: '16px',
+  },
+  submit: {
+    width: '100%',
+    marginTop: '4px',
+  },
+})
 
 export function SetupPage() {
+  const styles = useStyles()
   const navigate = useNavigate()
   const { refresh } = useSession()
   const { toast } = useToast()
@@ -45,65 +65,69 @@ export function SetupPage() {
       title="创建你的声音档案"
       subtitle="这是单用户实例。第一个账号将成为唯一的管理者，隐私模式默认为「私有」。"
     >
-      <form className="stack" onSubmit={submit}>
-        <label className="field field--icon">
-          <span>用户名</span>
-          <div className="input-with-icon">
-            <UserRound size={17} />
-            <input
-              value={username}
-              onChange={event => setUsername(event.target.value)}
-              placeholder="至少 3 个字符"
-              autoComplete="username"
-              minLength={3}
-              maxLength={32}
-              autoFocus
-              required
-            />
-          </div>
-        </label>
+      <form className={styles.form} onSubmit={submit}>
+        <Field label="用户名" required>
+          <Input
+            value={username}
+            onChange={event => setUsername(event.target.value)}
+            placeholder="至少 3 个字符"
+            autoComplete="username"
+            contentBefore={<PersonRegular />}
+            minLength={3}
+            maxLength={32}
+            autoFocus
+            required
+          />
+        </Field>
 
-        <label className="field field--icon">
-          <span>密码</span>
-          <div className="input-with-icon">
-            <LockKeyhole size={17} />
-            <input
-              type={showPassword ? 'text' : 'password'}
-              value={password}
-              onChange={event => setPassword(event.target.value)}
-              placeholder="至少 8 个字符"
-              autoComplete="new-password"
-              minLength={8}
-              required
-            />
-            <button type="button" className="input-icon-button" onClick={() => setShowPassword(value => !value)} aria-label="切换密码可见性">
-              {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-            </button>
-          </div>
-        </label>
+        <Field label="密码" required>
+          <Input
+            type={showPassword ? 'text' : 'password'}
+            value={password}
+            onChange={event => setPassword(event.target.value)}
+            placeholder="至少 8 个字符"
+            autoComplete="new-password"
+            contentBefore={<LockClosedRegular />}
+            contentAfter={
+              <Button
+                type="button"
+                appearance="transparent"
+                size="small"
+                icon={showPassword ? <EyeOffRegular /> : <EyeRegular />}
+                aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                onClick={() => setShowPassword(value => !value)}
+              />
+            }
+            minLength={8}
+            required
+          />
+        </Field>
 
-        <label className="field field--icon">
-          <span>确认密码</span>
-          <div className="input-with-icon">
-            <LockKeyhole size={17} />
-            <input
-              type={showPassword ? 'text' : 'password'}
-              value={confirm}
-              onChange={event => setConfirm(event.target.value)}
-              placeholder="再次输入密码"
-              autoComplete="new-password"
-              minLength={8}
-              required
-            />
-          </div>
-        </label>
+        <Field label="确认密码" required>
+          <Input
+            type={showPassword ? 'text' : 'password'}
+            value={confirm}
+            onChange={event => setConfirm(event.target.value)}
+            placeholder="再次输入密码"
+            autoComplete="new-password"
+            contentBefore={<LockClosedRegular />}
+            minLength={8}
+            required
+          />
+        </Field>
 
-        {error && <div className="form-error">{error}</div>}
+        {error && <ErrorBar message={error} />}
 
-        <button type="submit" className="button button--primary button--wide" disabled={loading}>
-          {loading ? <Spinner size={17} /> : <ArrowRight size={17} />}
+        <Button
+          type="submit"
+          appearance="primary"
+          size="large"
+          className={styles.submit}
+          disabled={loading}
+          icon={loading ? <Spinner size={17} /> : <ArrowRightRegular />}
+        >
           开始使用
-        </button>
+        </Button>
       </form>
     </AuthShell>
   )

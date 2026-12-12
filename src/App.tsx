@@ -1,8 +1,8 @@
-import { AlertCircle, RotateCw } from 'lucide-react'
+import { Button, Spinner as FluentSpinner, Text, makeStyles, tokens } from '@fluentui/react-components'
+import { ArrowSyncRegular, WarningRegular } from '@fluentui/react-icons'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { BrandMark } from './components/Brand'
 import { Layout } from './components/Layout'
-import { Spinner } from './components/Feedback'
 import { useSession } from './context/SessionContext'
 import { ConnectorsPage } from './pages/ConnectorsPage'
 import { GroupsPage } from './pages/GroupsPage'
@@ -15,30 +15,76 @@ import { SearchPage } from './pages/SearchPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SetupPage } from './pages/SetupPage'
 
+const useStyles = makeStyles({
+  splash: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    rowGap: '14px',
+    minHeight: '100vh',
+    color: tokens.colorNeutralForeground3,
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  splashTitle: {
+    fontSize: tokens.fontSizeBase300,
+  },
+  errorCard: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    rowGap: '12px',
+    maxWidth: '420px',
+    padding: '32px',
+    textAlign: 'center',
+  },
+  errorIcon: {
+    fontSize: '30px',
+    color: tokens.colorStatusWarningForeground1,
+  },
+  errorTitle: {
+    margin: 0,
+    fontSize: tokens.fontSizeBase500,
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorNeutralForeground1,
+  },
+  errorText: {
+    margin: 0,
+    fontSize: tokens.fontSizeBase200,
+    color: tokens.colorNeutralForeground3,
+  },
+})
+
 export default function App() {
+  const styles = useStyles()
   const { session, loading, error, refresh } = useSession()
   const location = useLocation()
 
   if (loading) {
     return (
-      <div className="splash">
-        <BrandMark className="brand__mark--large" />
-        <span>正在打开声音档案…</span>
-        <Spinner size={18} />
+      <div className={styles.splash}>
+        <BrandMark large />
+        <Text className={styles.splashTitle}>正在打开声音档案…</Text>
+        <FluentSpinner size="extra-small" />
       </div>
     )
   }
 
   if (!session) {
     return (
-      <div className="splash splash--error">
-        <AlertCircle size={30} />
-        <h1>无法连接声笺</h1>
-        <p>{error || '请确认后端服务已启动。'}</p>
-        <button className="button button--primary" onClick={() => void refresh()}>
-          <RotateCw size={16} />
-          重试
-        </button>
+      <div className={styles.splash}>
+        <div className={styles.errorCard}>
+          <WarningRegular className={styles.errorIcon} />
+          <h1 className={styles.errorTitle}>无法连接声笺</h1>
+          <p className={styles.errorText}>{error || '请确认后端服务已启动。'}</p>
+          <Button
+            appearance="primary"
+            icon={<ArrowSyncRegular />}
+            onClick={() => void refresh()}
+          >
+            重试
+          </Button>
+        </div>
       </div>
     )
   }

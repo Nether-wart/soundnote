@@ -1,18 +1,109 @@
-import { Folder, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Button, Field, Input, makeStyles, tokens } from '@fluentui/react-components'
+import { AddRegular, DeleteRegular, EditRegular, FolderRegular } from '@fluentui/react-icons'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { ConfirmModal } from '../components/ConfirmModal'
-import { EmptyState, Spinner } from '../components/Feedback'
-import { GROUP_COLORS, GroupModal } from '../components/GroupModal'
+import { ColorPicker, GroupModal } from '../components/GroupModal'
 import { Modal } from '../components/Modal'
-import { ReadOnlyNotice } from '../components/Text'
+import { EmptyState, ErrorBar, Page, PageHeader, ReadOnlyNotice, Spinner } from '../components/ui'
 import { useLibrary } from '../context/LibraryContext'
 import { useSession } from '../context/SessionContext'
 import { useToast } from '../context/ToastContext'
 import type { Group } from '../types'
 
+const useStyles = makeStyles({
+  grid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 340px))',
+    justifyContent: 'start',
+    columnGap: '16px',
+    rowGap: '16px',
+  },
+  card: {
+    display: 'flex',
+    flexDirection: 'column',
+    rowGap: '14px',
+    padding: '16px',
+    backgroundColor: tokens.colorNeutralBackground3,
+    border: `1px solid ${tokens.colorNeutralStroke2}`,
+    borderRadius: tokens.borderRadiusXLarge,
+    transitionProperty: 'border-color, background-color',
+    transitionDuration: '0.14s',
+    ':hover': {
+      border: `1px solid ${tokens.colorNeutralStroke1}`,
+      backgroundColor: tokens.colorNeutralBackground3Hover,
+    },
+  },
+  cardTop: {
+    display: 'flex',
+    alignItems: 'center',
+    columnGap: '12px',
+    minWidth: 0,
+  },
+  colorBar: {
+    flexShrink: 0,
+    width: '10px',
+    height: '38px',
+    borderRadius: '999px',
+  },
+  cardBody: {
+    display: 'flex',
+    flexDirection: 'column',
+    rowGap: '2px',
+    flexGrow: 1,
+    minWidth: 0,
+  },
+  cardTitle: {
+    margin: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorNeutralForeground1,
+  },
+  cardMeta: {
+    margin: 0,
+    fontSize: tokens.fontSizeBase200,
+    color: tokens.colorNeutralForeground3,
+    fontVariantNumeric: 'tabular-nums',
+  },
+  cardActions: {
+    display: 'flex',
+    alignItems: 'center',
+    columnGap: '6px',
+  },
+  viewLink: {
+    paddingTop: '4px',
+    paddingBottom: '4px',
+    paddingLeft: '8px',
+    paddingRight: '8px',
+    fontSize: '12px',
+    color: tokens.colorBrandForeground1,
+    borderRadius: tokens.borderRadiusMedium,
+    ':hover': {
+      textDecoration: 'underline',
+    },
+  },
+  loading: {
+    display: 'flex',
+    alignItems: 'center',
+    columnGap: '10px',
+    justifyContent: 'center',
+    padding: '48px',
+    color: tokens.colorNeutralForeground3,
+  },
+  form: {
+    display: 'flex',
+    flexDirection: 'column',
+    rowGap: '18px',
+  },
+})
+
 export function GroupsPage() {
+  const styles = useStyles()
   const { session } = useSession()
   const { groups, groupsLoading, refreshGroups } = useLibrary()
   const { toast } = useToast()
@@ -33,73 +124,73 @@ export function GroupsPage() {
   }
 
   return (
-    <div className="page groups-page">
-      <header className="page-heading">
-        <div>
-          <span className="eyebrow">GROUPS</span>
-          <h1>自由分组</h1>
-          <p>用颜色和名字把录音按场景归档。删除分组不会删除录音本身。</p>
-        </div>
-        {session?.canWrite && (
-          <button className="button button--primary button--large" onClick={() => setCreateOpen(true)}>
-            <Plus size={18} />
-            新建分组
-          </button>
-        )}
-      </header>
+    <Page>
+      <PageHeader
+        eyebrow="GROUPS"
+        title="自由分组"
+        description="用颜色和名字把录音按场景归档。删除分组不会删除录音本身。"
+        actions={
+          session?.canWrite ? (
+            <Button appearance="primary" size="large" icon={<AddRegular />} onClick={() => setCreateOpen(true)}>
+              新建分组
+            </Button>
+          ) : undefined
+        }
+      />
 
-      {!session?.canWrite && <ReadOnlyNotice message="公开只读模式下可以查看分组，登录后才能新建或修改。" />}
+      {!session?.canWrite && (
+        <ReadOnlyNotice message="公开只读模式下可以查看分组，登录后才能新建或修改。" />
+      )}
 
       {groupsLoading && groups.length === 0 ? (
-        <div className="groups-loading">
+        <div className={styles.loading}>
           <Spinner size={20} />
           正在读取分组…
         </div>
       ) : groups.length === 0 ? (
         <EmptyState
-          icon={Folder}
+          icon={<FolderRegular />}
           title="还没有分组"
           description="创建一个分组，例如「课堂」「会议」「灵感」，之后录音时可以多选归档。"
           action={
             session?.canWrite ? (
-              <button className="button button--primary" onClick={() => setCreateOpen(true)}>
-                <Plus size={16} />
+              <Button appearance="primary" icon={<AddRegular />} onClick={() => setCreateOpen(true)}>
                 新建第一个分组
-              </button>
+              </Button>
             ) : undefined
           }
         />
       ) : (
-        <div className="group-grid">
+        <div className={styles.grid}>
           {groups.map(group => (
-            <article className="group-card" key={group.id}>
-              <span className="group-card__color" style={{ background: group.color }} />
-              <div className="group-card__body">
-                <h3>{group.name}</h3>
-                <p>{group.recordingCount} 条录音</p>
+            <article className={styles.card} key={group.id}>
+              <div className={styles.cardTop}>
+                <span className={styles.colorBar} style={{ backgroundColor: group.color }} />
+                <div className={styles.cardBody}>
+                  <h3 className={styles.cardTitle}>{group.name}</h3>
+                  <p className={styles.cardMeta}>{group.recordingCount} 条录音</p>
+                </div>
               </div>
-              <div className="group-card__actions">
-                <Link to={`/?group=${group.id}`} className="button button--ghost button--small">
+              <div className={styles.cardActions}>
+                <Link to={`/?group=${group.id}`} className={styles.viewLink}>
                   查看
                 </Link>
                 {session?.canWrite && (
                   <>
-                    <button
-                      className="icon-button icon-button--tiny"
-                      onClick={() => setEditing(group)}
+                    <Button
+                      appearance="subtle"
+                      size="small"
                       aria-label={`编辑分组 ${group.name}`}
-                      title="编辑分组"
-                    >
-                      <Pencil size={14} />
-                    </button>
-                    <button
-                      className="icon-button icon-button--tiny"
-                      onClick={() => setDeleting(group)}
+                      icon={<EditRegular />}
+                      onClick={() => setEditing(group)}
+                    />
+                    <Button
+                      appearance="subtle"
+                      size="small"
                       aria-label={`删除分组 ${group.name}`}
-                      title="删除分组"
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                      icon={<DeleteRegular />}
+                      onClick={() => setDeleting(group)}
+                    />
                   </>
                 )}
               </div>
@@ -140,7 +231,7 @@ export function GroupsPage() {
           onConfirm={remove}
         />
       )}
-    </div>
+    </Page>
   )
 }
 
@@ -153,6 +244,7 @@ function GroupEditModal({
   onClose: () => void
   onSaved: () => Promise<void>
 }) {
+  const styles = useStyles()
   const [name, setName] = useState(group.name)
   const [color, setColor] = useState(group.color)
   const [loading, setLoading] = useState(false)
@@ -181,37 +273,35 @@ function GroupEditModal({
       size="small"
       footer={
         <>
-          <button type="button" className="button button--ghost" onClick={onClose} disabled={loading}>
+          <Button appearance="secondary" onClick={onClose} disabled={loading}>
             取消
-          </button>
-          <button type="submit" form="group-edit-form" className="button button--primary" disabled={loading || !name.trim()}>
-            {loading ? <Spinner size={16} /> : <Pencil size={16} />}
+          </Button>
+          <Button
+            type="submit"
+            form="group-edit-form"
+            appearance="primary"
+            disabled={loading || !name.trim()}
+            icon={loading ? <Spinner size={16} /> : <EditRegular />}
+          >
             保存修改
-          </button>
+          </Button>
         </>
       }
     >
-      <form id="group-edit-form" onSubmit={submit} className="stack">
-        <label className="field">
-          <span>分组名称</span>
-          <input value={name} onChange={event => setName(event.target.value)} maxLength={40} autoFocus required />
-        </label>
-        <div className="field">
-          <span>标记颜色</span>
-          <div className="color-picker">
-            {GROUP_COLORS.map(item => (
-              <button
-                key={item}
-                type="button"
-                className={`color-swatch ${color === item ? 'color-swatch--active' : ''}`}
-                style={{ background: item }}
-                onClick={() => setColor(item)}
-                aria-label={`选择颜色 ${item}`}
-              />
-            ))}
-          </div>
-        </div>
-        {error && <div className="form-error">{error}</div>}
+      <form id="group-edit-form" onSubmit={submit} className={styles.form}>
+        <Field label="分组名称" required>
+          <Input
+            value={name}
+            onChange={event => setName(event.target.value)}
+            maxLength={40}
+            autoFocus
+            required
+          />
+        </Field>
+        <Field label="标记颜色">
+          <ColorPicker value={color} onChange={setColor} />
+        </Field>
+        {error && <ErrorBar message={error} />}
       </form>
     </Modal>
   )
