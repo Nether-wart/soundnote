@@ -15,15 +15,19 @@
 - **全文搜索**：同时匹配标题与转写正文，命中片段保留时间点，可直接跳转。
 - **隐私模式**：`private`（默认）、`public_read`（未登录只读）、`public`（无需登录即完全权限）。
 - **任务持久化**：转写任务写入 SQLite，重启后自动恢复排队中的任务。
+- **深色 / 浅色主题**：基于 Fluent UI 设计令牌，一键切换并记住选择；`Ctrl / Cmd + K` 聚焦全局搜索。
 
 ## 技术栈
 
 | 层 | 选型 |
 | --- | --- |
 | 前端 | React 19 + Vite 7 + TypeScript + React Router 7 |
+| UI | Fluent UI React v9（Griffel 样式、自定义品牌主题） |
 | 后端 | Fastify 5 |
 | 数据库 | `node:sqlite`（Node 内置，无第三方依赖） |
 | 音频 | 浏览器 MediaRecorder + HTTP Range 流式播放 |
+
+界面全部由 `@fluentui/react-components` 构建：按钮、输入框、下拉框、开关、对话框、Toast、抽屉导航与折叠面板都使用官方组件，视觉层通过 Fluent 设计令牌（`tokens`）表达，因此深色与浅色主题可以完整切换，不依赖任何手写的全局配色变量。
 
 ## 快速开始
 
@@ -58,6 +62,8 @@ npm start            # Fastify 同时提供 API 与 dist 静态资源
 - 使用 HTTPS 时设置 `COOKIE_SECURE=1`；
 - 设置 `TRUST_PROXY=1`，并且确保代理会覆盖（而不是追加）`X-Forwarded-For`，否则登录限流会按代理 IP 计算；直连部署时保持 `0`。
 
+服务端会为所有响应附加 CSP、`X-Content-Type-Options`、`Referrer-Policy`、`Permissions-Policy` 等安全头。CSP 允许内联样式是因为 Fluent UI 的 Griffel 在运行时注入 `<style>`；脚本仍然只允许同源。
+
 ## 配置
 
 复制 `.env.example` 为 `.env`：
@@ -82,6 +88,13 @@ npm start            # Fastify 同时提供 API 与 dist 静态资源
 | `public` | 拥有读写权限（上传、编辑、删除） | 全部权限 |
 
 任何模式下，**修改隐私模式本身始终要求登录**。
+
+## 界面与主题
+
+- 所有组件来自 Fluent UI React v9，主题令牌集中在 `src/theme.ts`（品牌色阶 + 深色令牌覆盖）。
+- 侧边栏底部可切换深色/浅色，偏好保存在 `localStorage` 的 `soundnote:theme`。
+- 窄屏下侧栏收起为 Fluent Drawer，顶部保留搜索、主题与录音入口。
+- 共享页面原语（页面壳、面板、空状态、只读提示、分组选择器）位于 `src/components/ui.tsx`。
 
 ## 连接器协议
 
@@ -181,8 +194,10 @@ server/
   services/             连接器客户端、转写调度、SSE 事件中心
 src/
   pages/                首页、录音、详情、搜索、连接器、设置、登录、初始化
-  components/           布局、日历、录音卡片、模态框等
-  context/              会话、资料库、提示
+  components/           布局、日历、录音卡片、Fluent 对话框与共享 UI 原语
+  context/              会话、资料库、提示、主题
+  theme.ts              Fluent 品牌色阶与深/浅主题令牌
+  components/ui.tsx     基于 Fluent 的页面壳、面板、空状态等共享组件
 connector/
   mock-connector.mjs    演示用模拟连接器
 ```
