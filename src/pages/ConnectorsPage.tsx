@@ -80,9 +80,6 @@ const useStyles = makeStyles({
       border: `1px solid ${tokens.colorNeutralStroke1}`,
     },
   },
-  cardDisabled: {
-    opacity: '0.7',
-  },
   cardTop: {
     display: 'flex',
     alignItems: 'center',
@@ -411,11 +408,7 @@ export function ConnectorsPage() {
       ) : (
         <div className={styles.grid}>
           {connectors.map(connector => (
-            <article
-              key={connector.id}
-              className={styles.card}
-              style={connector.enabled ? undefined : { opacity: 0.72 }}
-            >
+            <article key={connector.id} className={styles.card}>
               <div className={styles.cardTop}>
                 <span className={styles.cardIcon}>
                   <ServerRegular />

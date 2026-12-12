@@ -37,6 +37,9 @@ export function ThemeModeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.style.colorScheme = mode
+    // Keep the browser chrome (address bar on mobile) in sync with the app.
+    const meta = document.querySelector('meta[name="theme-color"]')
+    if (meta) meta.setAttribute('content', mode === 'dark' ? '#1b1c20' : '#ffffff')
     try {
       window.localStorage.setItem(STORAGE_KEY, mode)
     } catch {

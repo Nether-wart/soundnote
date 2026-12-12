@@ -3,6 +3,9 @@ import {
   Button,
   Field,
   Input,
+  MessageBar,
+  MessageBarBody,
+  MessageBarTitle,
   Select,
   Switch,
   Text,
@@ -929,23 +932,12 @@ export function RecordingPage() {
       {!session?.canWrite && <ReadOnlyNotice />}
 
       {recording.error && (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'flex-start',
-            gap: 10,
-            padding: '12px 14px',
-            color: tokens.colorStatusDangerForeground1,
-            backgroundColor: tokens.colorStatusDangerBackground1,
-            borderRadius: tokens.borderRadiusLarge,
-            border: `1px solid ${tokens.colorStatusDangerBorder1}`,
-          }}
-        >
-          <div>
-            <strong>转写失败</strong>
-            <p style={{ margin: '2px 0 0', color: tokens.colorNeutralForeground2 }}>{recording.error}</p>
-          </div>
-        </div>
+        <MessageBar intent="error">
+          <MessageBarBody>
+            <MessageBarTitle>转写失败</MessageBarTitle>
+            {recording.error}
+          </MessageBarBody>
+        </MessageBar>
       )}
 
       <div className={styles.layout}>
