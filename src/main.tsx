@@ -21,19 +21,18 @@ function Root() {
   const { mode } = useThemeMode()
   const styles = useRootStyles()
   return (
-    <FluentProvider
-      theme={mode === 'dark' ? soundnoteDarkTheme : soundnoteLightTheme}
-      className={styles.provider}
-    >
-      <BrowserRouter>
-        <ToastProvider>
-          <SessionProvider>
-            <LibraryProvider>
-              <App />
-            </LibraryProvider>
-          </SessionProvider>
-        </ToastProvider>
-      </BrowserRouter>
+    <FluentProvider theme={mode === 'dark' ? soundnoteDarkTheme : soundnoteLightTheme}>
+      <div className={styles.provider}>
+        <BrowserRouter>
+          <ToastProvider>
+            <SessionProvider>
+              <LibraryProvider>
+                <App />
+              </LibraryProvider>
+            </SessionProvider>
+          </ToastProvider>
+        </BrowserRouter>
+      </div>
     </FluentProvider>
   )
 }
