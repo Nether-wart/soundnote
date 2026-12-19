@@ -1,7 +1,6 @@
-import { createReadStream } from 'node:fs'
-import { open, stat } from 'node:fs/promises'
+import { openAsBlob } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import path from 'node:path'
-import { Readable } from 'node:stream'
 
 const MAX_RESPONSE_SNIPPET = 1200
 const IDLE_TIMEOUT_MS = 180_000
@@ -359,29 +358,12 @@ async function buildUploadBody(filePath, options) {
   const fileInfo = await stat(filePath)
   const filename = options.filename || path.basename(filePath)
   const mimeType = options.mimeType || 'application/octet-stream'
-  const canStream = typeof Readable.toWeb === 'function'
-
-  if (!canStream) {
-    // Fallback for runtimes without stream-to-web conversion.
-    const handle = await open(filePath, 'r')
-    try {
-      const buffer = Buffer.allocUnsafe(fileInfo.size)
-      await handle.read(buffer, 0, fileInfo.size, 0)
-      const form = new FormData()
-      form.append('file', new Blob([buffer], { type: mimeType }), filename)
-      form.append('stream', String(Boolean(options.streaming)))
-      form.append('duration_ms', String(options.durationMs || 0))
-      form.append('recording_id', options.recordingId || '')
-      if (options.language) form.append('language', options.language)
-      return { body: form, duplex: undefined, size: fileInfo.size }
-    } finally {
-      await handle.close()
-    }
-  }
-
+  // `new File([ReadableStream], ...)` stringifies the stream ("[object ReadableStream]")
+  // instead of sending the bytes. openAsBlob backs the FormData part with the real
+  // file so fetch can stream it without loading the whole recording into memory.
+  const blob = await openAsBlob(filePath, { type: mimeType })
   const form = new FormData()
-  const fileStream = Readable.toWeb(createReadStream(filePath))
-  form.append('file', new File([fileStream], filename, { type: mimeType }))
+  form.append('file', blob, filename)
   form.append('stream', String(Boolean(options.streaming)))
   form.append('duration_ms', String(options.durationMs || 0))
   form.append('recording_id', options.recordingId || '')
