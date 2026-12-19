@@ -173,6 +173,23 @@ export function segmentsForRecording(db, recordingId) {
     }))
 }
 
+function draftSegmentsForRecording(db, recordingId) {
+  return db
+    .prepare(`
+      SELECT seq, start_ms AS startMs, end_ms AS endMs, text
+      FROM transcript_drafts WHERE recording_id = ? ORDER BY seq ASC
+    `)
+    .all(recordingId)
+    .map((segment) => ({
+      // Same negative ids as the live `segment` events so the client dedupes.
+      id: -(Number(segment.seq) + 1),
+      seq: Number(segment.seq),
+      startMs: Number(segment.startMs),
+      endMs: Number(segment.endMs),
+      text: segment.text,
+    }))
+}
+
 export function recordingDetail(db, recordingId, ownerId) {
   const row = db
     .prepare(`
@@ -184,11 +201,15 @@ export function recordingDetail(db, recordingId, ownerId) {
     `)
     .get(recordingId, ownerId)
   if (!row) return null
-  // While a (re-)transcription is running, the committed transcript is kept in the
-  // database as a fallback but not returned: the page shows live draft segments
-  // instead, and reads the committed text again if the job fails.
+  // While a (re-)transcription is running, the committed transcript stays in
+  // the database as a fallback. Live draft segments are returned instead so a
+  // page reload, initial open or SSE reconnect resumes the streamed transcript
+  // with the same negative ids the live events use. If the job fails the server
+  // pushes the committed segments back.
   const inProgress = row.status === 'queued' || row.status === 'processing'
-  const segments = inProgress ? [] : segmentsForRecording(db, recordingId)
+  const segments = inProgress
+    ? draftSegmentsForRecording(db, recordingId)
+    : segmentsForRecording(db, recordingId)
   return {
     ...baseRecording(row),
     connector: row.connector_id
