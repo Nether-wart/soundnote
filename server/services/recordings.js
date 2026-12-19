@@ -1,5 +1,15 @@
 import path from 'node:path'
 import { HttpError, nowIso } from '../utils.js'
+import { tagsForRecording, tagsForRecordings } from './tags.js'
+
+export const STARRED_GROUP_ID = 'starred'
+export const STARRED_GROUP = {
+  id: STARRED_GROUP_ID,
+  name: '星标',
+  color: '#eab308',
+  createdAt: '',
+  special: true,
+}
 
 export function serializeConnector(row, { includeToken = false } = {}) {
   if (!row) return null
@@ -108,6 +118,7 @@ export function baseRecording(row) {
     language: row.language || '',
     transcribedAt: row.transcribed_at || null,
     audioUrl: `/api/recordings/${row.id}/audio`,
+    starred: Boolean(row.starred),
   }
 }
 
@@ -119,9 +130,23 @@ export function listRecordings(db, ownerId, filters = {}) {
     where.push('r.recorded_date = ?')
     params.push(date)
   }
-  if (groupId) {
+  if (groupId === STARRED_GROUP_ID) {
+    where.push('r.starred = 1')
+  } else if (groupId) {
     where.push('EXISTS (SELECT 1 FROM recording_groups rg WHERE rg.recording_id = r.id AND rg.group_id = ?)')
     params.push(groupId)
+  }
+  if (filters.starred !== undefined) {
+    where.push('r.starred = ?')
+    params.push(filters.starred ? 1 : 0)
+  }
+  if (filters.minDurationMs !== undefined) {
+    where.push('r.duration_ms >= ?')
+    params.push(filters.minDurationMs)
+  }
+  if (filters.maxDurationMs !== undefined) {
+    where.push('r.duration_ms <= ?')
+    params.push(filters.maxDurationMs)
   }
   if (status) {
     where.push('r.status = ?')
@@ -143,6 +168,7 @@ export function listRecordings(db, ownerId, filters = {}) {
   const groupsMap = groupsForRecordings(db, ids)
   const previewMap = segmentsForRecordings(db, ids, 2)
   const countsMap = segmentCounts(db, ids)
+  const tagsMap = tagsForRecordings(db, ids)
   return {
     total: Number(total),
     items: rows.map((row) => ({
@@ -153,6 +179,7 @@ export function listRecordings(db, ownerId, filters = {}) {
       groups: groupsMap.get(row.id) || [],
       preview: previewMap.get(row.id) || [],
       segmentCount: countsMap.get(row.id) || 0,
+      tags: tagsMap.get(row.id) || [],
     })),
   }
 }
@@ -223,12 +250,17 @@ export function recordingDetail(db, recordingId, ownerId) {
     groups: groupsForRecordings(db, [recordingId]).get(recordingId) || [],
     segments,
     segmentCount: segments.length,
+    tags: tagsForRecording(db, recordingId),
   }
 }
 
 export function setRecordingGroups(db, recordingId, ownerId, groupIds) {
   if (!Array.isArray(groupIds)) return
-  const unique = [...new Set(groupIds.filter((id) => typeof id === 'string' && id))]
+  const unique = [
+    ...new Set(
+      groupIds.filter((id) => typeof id === 'string' && id && id !== STARRED_GROUP_ID),
+    ),
+  ]
   if (unique.length) {
     const placeholders = unique.map(() => '?').join(',')
     const found = db
@@ -255,13 +287,20 @@ export function listGroups(db, ownerId) {
       ORDER BY g.created_at ASC
     `)
     .all(ownerId)
-  return rows.map((row) => ({
-    id: row.id,
-    name: row.name,
-    color: row.color,
-    createdAt: row.createdAt,
-    recordingCount: Number(row.recordingCount),
-  }))
+  const starredCount = db
+    .prepare('SELECT COUNT(*) AS count FROM recordings WHERE user_id = ? AND starred = 1')
+    .get(ownerId).count
+  return [
+    { ...STARRED_GROUP, recordingCount: Number(starredCount) },
+    ...rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      color: row.color,
+      createdAt: row.createdAt,
+      recordingCount: Number(row.recordingCount),
+      special: false,
+    })),
+  ]
 }
 
 export function getStats(db, ownerId, today) {
@@ -307,7 +346,7 @@ export function recordingFilePath(config, row) {
 }
 
 export function touchRecording(db, recordingId, patch = {}) {
-  const allowed = ['title', 'status', 'error', 'language', 'connector_id', 'transcribed_at', 'duration_ms', 'recorded_at', 'recorded_date']
+  const allowed = ['title', 'status', 'error', 'language', 'connector_id', 'transcribed_at', 'duration_ms', 'recorded_at', 'recorded_date', 'starred']
   const fields = []
   const values = []
   for (const [key, value] of Object.entries(patch)) {

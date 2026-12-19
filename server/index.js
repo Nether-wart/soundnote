@@ -16,6 +16,7 @@ import groupRoutes from './routes/groups.js'
 import connectorRoutes from './routes/connectors.js'
 import searchRoutes from './routes/search.js'
 import settingsRoutes from './routes/settings.js'
+import tagRoutes from './routes/tags.js'
 
 const app = Fastify({
   logger: {
@@ -111,6 +112,7 @@ app.get('/api/health', async () => ({
 
 await app.register(authRoutes, { db, access })
 await app.register(recordingRoutes, { db, access, events, transcription, config })
+await app.register(tagRoutes, { db, access })
 await app.register(groupRoutes, { db, access })
 await app.register(connectorRoutes, { db, access })
 await app.register(searchRoutes, { db, access })

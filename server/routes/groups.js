@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
 import { HttpError, nowIso, requireString } from '../utils.js'
-import { listGroups } from '../services/recordings.js'
+import { listGroups, STARRED_GROUP_ID } from '../services/recordings.js'
 
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/
 const DEFAULT_COLORS = ['#e76f51', '#2a9d8f', '#e9c46a', '#6d597a', '#457b9d', '#f4a261', '#84a98c', '#bc6c25']
@@ -32,10 +32,13 @@ export default async function groupRoutes(app, { db, access }) {
       createdAt,
     )
     reply.code(201)
-    return { id, name, color, createdAt, recordingCount: 0 }
+    return { id, name, color, createdAt, recordingCount: 0, special: false }
   })
 
   app.patch('/api/groups/:id', { preHandler: access.write }, async request => {
+    if (request.params.id === STARRED_GROUP_ID) {
+      throw new HttpError(400, '星标分组是系统分组，不能修改或删除', 'GROUP_PROTECTED')
+    }
     const group = db
       .prepare('SELECT * FROM groups WHERE id = ? AND user_id = ?')
       .get(request.params.id, request.ownerId)
@@ -50,6 +53,9 @@ export default async function groupRoutes(app, { db, access }) {
   })
 
   app.delete('/api/groups/:id', { preHandler: access.write }, async (request, reply) => {
+    if (request.params.id === STARRED_GROUP_ID) {
+      throw new HttpError(400, '星标分组是系统分组，不能修改或删除', 'GROUP_PROTECTED')
+    }
     const group = db
       .prepare('SELECT id FROM groups WHERE id = ? AND user_id = ?')
       .get(request.params.id, request.ownerId)

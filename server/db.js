@@ -69,7 +69,8 @@ db.exec(`
     error TEXT,
     language TEXT,
     connector_id TEXT REFERENCES connectors(id) ON DELETE SET NULL,
-    transcribed_at TEXT
+    transcribed_at TEXT,
+    starred INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX IF NOT EXISTS idx_recordings_user_date ON recordings(user_id, recorded_date);
   CREATE INDEX IF NOT EXISTS idx_recordings_user_created ON recordings(user_id, created_at DESC);
@@ -129,7 +130,37 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status, created_at);
   CREATE INDEX IF NOT EXISTS idx_jobs_recording ON jobs(recording_id, created_at DESC);
+
+  -- A tag belongs to one recording and targets the whole recording, a time
+  -- range inside it, or one committed transcript sentence. At least one of
+  -- title/comment must be non-empty (enforced by the API).
+  CREATE TABLE IF NOT EXISTS tags (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    recording_id TEXT NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,
+    target_type TEXT NOT NULL DEFAULT 'recording'
+      CHECK (target_type IN ('recording', 'range', 'segment')),
+    start_ms INTEGER,
+    end_ms INTEGER,
+    segment_id INTEGER REFERENCES transcript_segments(id) ON DELETE CASCADE,
+    title TEXT,
+    comment TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    CHECK (title IS NOT NULL OR comment IS NOT NULL)
+  );
+  CREATE INDEX IF NOT EXISTS idx_tags_user_recording ON tags(user_id, recording_id);
+  CREATE INDEX IF NOT EXISTS idx_tags_recording ON tags(recording_id);
+  CREATE INDEX IF NOT EXISTS idx_tags_segment ON tags(segment_id);
+  CREATE INDEX IF NOT EXISTS idx_tags_title ON tags(title);
 `)
+
+// Existing databases were created before recordings gained the star flag.
+const recordingColumns = db.prepare('PRAGMA table_info(recordings)').all()
+if (!recordingColumns.some((column) => column.name === 'starred')) {
+  db.exec('ALTER TABLE recordings ADD COLUMN starred INTEGER NOT NULL DEFAULT 0')
+}
+db.exec('CREATE INDEX IF NOT EXISTS idx_recordings_user_starred ON recordings(user_id, starred)')
 
 // A previous process may have been interrupted while jobs were running.
 db.prepare("UPDATE jobs SET status = 'queued', started_at = NULL WHERE status = 'running'").run()

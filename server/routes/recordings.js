@@ -37,6 +37,30 @@ function localDateString(iso) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
+function parseBoolean(value, field) {
+  if (value === true || value === 1 || value === '1' || value === 'true') return true
+  if (value === false || value === 0 || value === '0' || value === 'false') return false
+  throw new HttpError(400, `${field} 必须是布尔值`, 'INVALID_INPUT')
+}
+
+function optionalBooleanQuery(value, field) {
+  if (value === undefined || value === '') return undefined
+  return parseBoolean(value, field)
+}
+
+function parseDurationRange(query) {
+  const min = query?.minDurationMs !== undefined && query?.minDurationMs !== ''
+    ? parseInteger(query.minDurationMs, 'minDurationMs', { min: 0 })
+    : undefined
+  const max = query?.maxDurationMs !== undefined && query?.maxDurationMs !== ''
+    ? parseInteger(query.maxDurationMs, 'maxDurationMs', { min: 0 })
+    : undefined
+  if (min !== undefined && max !== undefined && min > max) {
+    throw new HttpError(400, 'minDurationMs 不能大于 maxDurationMs', 'INVALID_RANGE')
+  }
+  return { minDurationMs: min, maxDurationMs: max }
+}
+
 function allowedAudio(mimeType, fileName) {
   const mime = (mimeType || '').toLowerCase()
   if (mime.startsWith('audio/')) return true
@@ -74,7 +98,18 @@ export default async function recordingRoutes(app, { db, access, events, transcr
     }
     const limit = clamp(parseInteger(request.query?.limit, 'limit', { min: 1, max: 200, fallback: 100 }), 1, 200)
     const offset = parseInteger(request.query?.offset, 'offset', { min: 0, max: 1_000_000, fallback: 0 })
-    return listRecordings(db, request.ownerId, { date, groupId, status, limit, offset })
+    const starred = optionalBooleanQuery(request.query?.starred, 'starred')
+    const { minDurationMs, maxDurationMs } = parseDurationRange(request.query)
+    return listRecordings(db, request.ownerId, {
+      date,
+      groupId,
+      status,
+      starred,
+      minDurationMs,
+      maxDurationMs,
+      limit,
+      offset,
+    })
   })
 
   app.get('/api/recordings/:id', { preHandler: access.read }, async request => {
@@ -131,6 +166,9 @@ export default async function recordingRoutes(app, { db, access, events, transcr
         : originalName.replace(/\.[^.]+$/, '') || displayTitleFromDate(recordedAt)
       const groupIds = fields.groupIds ? parseIdList(fields.groupIds, '分组') : []
       const language = typeof fields.language === 'string' ? fields.language.trim().slice(0, 40) : ''
+      const starred = fields.starred !== undefined && fields.starred !== ''
+        ? parseBoolean(fields.starred, 'starred')
+        : false
 
       const id = crypto.randomUUID()
       const createdAt = nowIso()
@@ -138,8 +176,8 @@ export default async function recordingRoutes(app, { db, access, events, transcr
         db.prepare(`
           INSERT INTO recordings (
             id, user_id, title, stored_name, original_name, mime_type, size_bytes, duration_ms,
-            recorded_at, recorded_date, created_at, updated_at, status, language
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'untranscribed', ?)
+            recorded_at, recorded_date, created_at, updated_at, status, language, starred
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'untranscribed', ?, ?)
         `).run(
           id,
           request.ownerId,
@@ -154,6 +192,7 @@ export default async function recordingRoutes(app, { db, access, events, transcr
           createdAt,
           createdAt,
           language,
+          starred ? 1 : 0,
         )
         setRecordingGroups(db, id, request.ownerId, groupIds)
       })
@@ -185,6 +224,12 @@ export default async function recordingRoutes(app, { db, access, events, transcr
       patch.recorded_date = requireDateString(request.body.recordedDate, '录音日期')
     } else if (patch.recorded_at) {
       patch.recorded_date = localDateString(recordedAt)
+    }
+    if (request.body?.starred !== undefined) {
+      if (typeof request.body.starred !== 'boolean') {
+        throw new HttpError(400, 'starred 必须是布尔值', 'INVALID_INPUT')
+      }
+      patch.starred = request.body.starred ? 1 : 0
     }
 
     const groupIds = request.body?.groupIds
